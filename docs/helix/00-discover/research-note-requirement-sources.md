@@ -1,0 +1,70 @@
+---
+ddx:
+  id: weir.research.requirement-sources
+  authoring:
+    home: repo
+  links: [product-vision]
+---
+
+# Research note: where Weir's requirements come from
+
+Two sources shaped the first requirements: an incident-driven cost investigation
+of a Microsoft Azure bill that was mostly Databricks, and the design of erg, a
+sibling tool that measures coding-agent usage. This note records what each
+source showed, without real account identifiers or cost figures; the repository
+is public. Figures are described by shape ("an order of magnitude over the
+monthly budget"), never copied.
+
+## Source 1: an Azure bill investigation (2026-12)
+
+An operator asked why a cloud bill had risen about twenty-fold in two months.
+The investigation took many hours of manual queries and produced these
+findings, each a requirement on Weir.
+
+| # | What happened | What Weir must therefore do |
+|---|---|---|
+| 1 | The bill was understood only when the invoice arrived, weeks after the spend began. | Ingest at daily grain or finer and flag a change within days, not at month end. |
+| 2 | A prepaid commitment paid for growing usage for four months. Invoices and budgets counted billed cost, so growth was invisible until the prepay ran out. | Carry billed and amortized (effective) cost side by side; track commitment burn-down and projected exhaustion. |
+| 3 | Budgets were set far below normal spend, fired every month, and were ignored. | Alert against an observed baseline and forecast, not a fixed number; one alert per new problem. |
+| 4 | Alerts went to one person's inbox. | Route to a shared channel; produce a periodic summary. |
+| 5 | Cost was attributable to a workspace only after hand-written queries. The real drivers were a SQL warehouse, always-on apps, a scheduled job and model serving, each under an identity or tag. | Attribute each line to the finest dimension the source gives (resource, product, run-as identity, tag) and map those to user, client and project. |
+| 6 | The same Anthropic usage appeared in the cloud invoice, in the data platform's usage table and (potentially) in the AI provider's own report. | Detect and net out spend seen at two layers; never add them. |
+| 7 | Automated tools running under a person's identity made agent traffic look like human use. | Keep the caller identity as evidence and report "unattributed or ambiguous" explicitly instead of guessing. |
+| 8 | The cost API rate-limited the investigation (HTTP 429), and the latest day or two were incomplete. | Read from exports where possible, fetch incrementally, back off, and mark recent periods as provisional. |
+| 9 | The usage table for the data platform sits behind a SQL warehouse. A poller that wakes it every few minutes was itself the cost problem. | Weir must have near-zero idle cost: scheduled, batched, one-shot reads; no always-on service; no warehouse in any automated path without a stated cost. |
+| 10 | Several billing accounts and profiles, including a separate legal entity's, were involved. | Model many billing scopes and keep them separable. |
+| 11 | A client-facing stack had to be handed over to a client. | Produce a client-scoped view that reveals nothing about other clients. |
+| 12 | Cost list prices (per unit) and invoiced amounts differed. | Label every amount with its basis: billed, amortized, list-price estimate. |
+| 13 | A further cost-comparison exercise (which storage design is cheapest for a workload) took the same hand-built effort. | Out of scope as modelling, but in scope as inputs: cost per workload and per unit of work from real records. |
+| 14 | A check for compute left running (warehouses without short auto-stop, long-running apps, frequent schedules) was proposed. | This reads resource configuration, not billing. Parked, see below. |
+
+## Source 2: the erg project
+
+erg is a local-first ledger of coding-agent sessions (Claude Code, Codex and
+others). Its PRD and contracts hold decisions Weir should reuse instead of
+re-deriving.
+
+- **Cost provenance.** Every cost is reported, configured, estimated or unknown. Unknown is never summed as zero. Weir adopts the same four labels.
+- **Distinct money bases.** Billed usage, observed or reported cost, API-equivalent value, and fixed subscription charges are shown separately and never added as if all were incurred spend.
+- **Dated prices.** A charge is priced at the rate in force when it happened.
+- **Replay-safe ingest.** Delivery is at least once; identity is (source, record, revision) plus content hash. Re-reading a source never changes totals.
+- **Attribution model.** Usage resolves to resources, which bind through versioned, previewable rules to human projects with stable IDs; names are labels, not keys. Allocation is temporal, supports weighted splits, keeps an explicit unassigned remainder, and conserves totals. Records are deduplicated before allocation. Conflicting rules stay unresolved rather than silently winning.
+- **Identity.** The creator of usage and the owner of the bill are different facts. Conflicting identity evidence stays unknown.
+- **Privacy.** No prompt or response content, no credential files.
+- **What erg learned about scope.** erg grew to cover host telemetry, desktop activity, fleet delivery and a central warehouse. Its own cost analysis (Source 1, item 9) found that the central path was the expensive part. Weir keeps erg's accounting ideas and none of its capture or delivery machinery.
+- **Boundary.** erg captures agent sessions on machines. Weir should read erg's cost and usage records as one more connector. How it reads them is an open question in the PRD.
+
+## Prior art
+
+Searched 2026-12-10.
+
+- The FinOps Foundation publishes FOCUS, an open cost and usage schema, and [focus_converters](https://github.com/finopsfoundation/focus_converters), a command-line tool that converts AWS, Azure, Google Cloud and Oracle billing files to FOCUS. FOCUS 1.2 extended the schema to SaaS and PaaS billing; [FOCUS 1.3](https://www.linuxfoundation.org/press/finops-foundation-launches-focus-1.3-to-deepen-cloud-and-saas-billing-transparency-announces-expanded-vendor-support-for-focus-1.2) added split-cost-allocation columns, a contract-commitments dataset and data recency and completeness dimensions. The commitment and recency features line up with findings 2 and 8 above.
+- [OpenCost](https://opencost.io/blog/focus) is a CNCF project aimed at Kubernetes that has a plugin framework and FOCUS support.
+- Commercial FinOps vendors ingest FOCUS data.
+- The search did not find an open tool that normalizes Databricks, Anthropic and OpenAI usage to FOCUS. This is a gap, but one search is weak evidence of absence. Record as an assumption to revalidate.
+
+## What this note does not establish
+
+- Whether Anthropic's and OpenAI's admin reports carry enough dimension (per key, per user, per project) to attribute without extra mapping.
+- Whether Databricks billing can be read without a running warehouse. An export or a cheaper read path would remove finding 9 for that connector.
+- Which FOCUS release Weir targets. The scaffold says FOCUS without a version.
