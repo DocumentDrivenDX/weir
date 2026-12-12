@@ -39,6 +39,7 @@ EXPECTED_SAMPLE_CSV = (
 def _no_folders_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WEIR_AZURE_FOCUS_DIR", raising=False)
     monkeypatch.delenv("WEIR_GCP_FOCUS_DIR", raising=False)
+    monkeypatch.delenv("WEIR_DATABRICKS_USAGE_DIR", raising=False)
     monkeypatch.delenv("WEIR_ANTHROPIC_COST_DIR", raising=False)
     monkeypatch.delenv("WEIR_OPENAI_COST_DIR", raising=False)
 
@@ -73,13 +74,9 @@ def test_registry_keys_match_provider_names() -> None:
         assert key == provider.name
 
 
-def test_unimplemented_provider_says_what_it_reads() -> None:
-    from datetime import UTC, datetime
-
+def test_databricks_provider_names_its_source() -> None:
     provider = registry()["databricks"]
-    start = datetime(2026, 12, 1, tzinfo=UTC)
-    with pytest.raises(NotImplementedError, match=r"system\.billing\.usage"):
-        list(provider.fetch(start, start))
+    assert "system.billing.usage" in provider.source
 
 
 def test_report_table_defaults_to_hand_computed_sample_totals(
@@ -228,9 +225,9 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
-        "weir: set one of WEIR_AZURE_FOCUS_DIR, WEIR_GCP_FOCUS_DIR, WEIR_ANTHROPIC_COST_DIR, "
-        "WEIR_OPENAI_COST_DIR, or pass one of --azure-dir, --gcp-dir, --anthropic-dir, "
-        "--openai-dir\n"
+        "weir: set one of WEIR_AZURE_FOCUS_DIR, WEIR_GCP_FOCUS_DIR, WEIR_DATABRICKS_USAGE_DIR, "
+        "WEIR_ANTHROPIC_COST_DIR, WEIR_OPENAI_COST_DIR, or pass one of --azure-dir, --gcp-dir, "
+        "--databricks-dir, --anthropic-dir, --openai-dir\n"
     )
 
     # ValueError: a malformed export, collected before anything is printed.

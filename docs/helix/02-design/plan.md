@@ -57,7 +57,8 @@ documentation as remembered; verify before use.)**
 7. OpenAI costs connector from recorded JSON responses (R8) — **built**, not
    yet tried on a real response (same spec).
 8. Budgets with exit code (R7) — **built**.
-9. Databricks connector from recorded query results (R9) — still to do.
+9. Databricks connector from saved query results (R9) — built; reads the
+   `system.billing.usage` / `system.billing.list_prices` query as local CSV.
 
 ## Housekeeping found
 

@@ -8,9 +8,9 @@ A weir is a low dam that both measures a stream's flow and holds it back.
 Weir does the same for spend: it reads each provider's billing data into one
 shape, reports on it, and (later) acts when a flow runs high.
 
-**Status: early implementation.** The record model, CLI, the Azure and Google
-Cloud local CSV readers and the Anthropic and OpenAI saved-response readers are
-implemented; Databricks remains a stub.
+**Status: early implementation.** The record model, CLI, the Azure, Google
+Cloud and Databricks local readers, and the Anthropic and OpenAI saved-response
+readers are implemented.
 
 ## Providers
 
@@ -18,13 +18,14 @@ implemented; Databricks remains a stub.
 |---|---|
 | `azure` | Local Cost Management FOCUS exports. Reads loose `*.csv` and `*.csv.gz` files at the input root and manifest-listed parts from the latest submitted run per export resource ID and period folder name. Validates selected part counts and rejects overlapping UTC charge start days for the same provider and sub-account across runs and loose files. |
 | `gcp` | Local CSV exports of the Cloud Billing FOCUS view in BigQuery, made with the [query below](#google-cloud-exports). Checks each export run against its manifest and rejects runs of one billing account whose exported days overlap. |
-| `databricks` | `system.billing.usage` joined to `system.billing.list_prices` |
+| `databricks` | Saved CSV results from `system.billing.usage` joined to `system.billing.list_prices`; list-price estimates, not invoice costs. |
 | `anthropic` | Saved responses of the analytics [cost report](#anthropic-and-openai-cost-reports), and of the legacy one for older dates. Refuses missing pages, unfinished days and two reports covering one day. |
 | `openai` | Saved responses of the organization [Costs API](#anthropic-and-openai-cost-reports), with the same checks. |
 
 `weir providers` prints this list. Each reader takes a local folder:
 `WEIR_AZURE_FOCUS_DIR`, `WEIR_GCP_FOCUS_DIR`, `WEIR_ANTHROPIC_COST_DIR` and
-`WEIR_OPENAI_COST_DIR`. Weir makes no network call and takes no key.
+`WEIR_OPENAI_COST_DIR`, and `WEIR_DATABRICKS_USAGE_DIR`. Weir makes no network
+call and takes no key.
 
 ## Report
 
@@ -35,7 +36,7 @@ currency over a half-open date window (`--to` is not included):
 uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data
 ```
 
-`--azure-dir`, `--gcp-dir`, `--anthropic-dir` and `--openai-dir` (or their
+`--azure-dir`, `--gcp-dir`, `--databricks-dir`, `--anthropic-dir` and `--openai-dir` (or their
 environment variables) can be given together; the report then holds each of
 those providers. Each currency's total covers every provider.
 
@@ -156,6 +157,20 @@ manifest. This has not yet been tried against a real export. Details are in
 - Figures are by usage start day, not invoice month. The `ACCOUNT` column is the
   project; two billing accounts with charges for one project share its line.
 - Memory does not grow with rows, but does with the number of report lines.
+
+## Databricks saved usage results
+
+Run the query and save its complete CSV plus the requested half-open day range
+as described in [slice 7](docs/helix/03-slices/slice-07-databricks-usage.md).
+Use a fresh run directory for each query; Weir refuses any days covered by two
+runs. The report includes a warning: Databricks values are list-price estimates
+and do not represent invoice or billed costs. The query refuses missing or
+multiple price matches through its diagnostic columns.
+
+The result is grouped by UTC usage date, workspace, product and currency. A
+whole missing result, or a result where no rows exist for a requested day,
+cannot be detected without external query-run evidence; compare the saved
+range and query execution in the operator's workflow.
 
 ## Anthropic and OpenAI cost reports
 

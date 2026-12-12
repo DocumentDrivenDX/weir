@@ -14,7 +14,7 @@ from pathlib import Path
 
 from weir import __version__
 from weir.model import CostRecord
-from weir.providers import anthropic, azure, gcp, openai, registry
+from weir.providers import anthropic, azure, databricks, gcp, openai, registry
 from weir.providers.cost_reports import CostReportProvider
 from weir.report import CostTotal, totals
 
@@ -156,7 +156,7 @@ def _print_csv(result: list[CostTotal]) -> None:
         )
 
 
-_Source = azure.AzureProvider | gcp.GcpProvider | CostReportProvider
+_Source = azure.AzureProvider | gcp.GcpProvider | databricks.DatabricksProvider | CostReportProvider
 
 
 def _sources(args: argparse.Namespace) -> list[_Source]:
@@ -164,6 +164,13 @@ def _sources(args: argparse.Namespace) -> list[_Source]:
     known = (
         ("Azure", "--azure-dir", azure.ENV_VAR, args.azure_dir, azure.AzureProvider),
         ("Google Cloud", "--gcp-dir", gcp.ENV_VAR, args.gcp_dir, gcp.GcpProvider),
+        (
+            "Databricks",
+            "--databricks-dir",
+            databricks.ENV_VAR,
+            args.databricks_dir,
+            databricks.DatabricksProvider,
+        ),
         (
             "Anthropic",
             "--anthropic-dir",
@@ -285,6 +292,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="DIR",
         help="directory of Google Cloud FOCUS CSV exports; defaults to WEIR_GCP_FOCUS_DIR",
+    )
+    report.add_argument(
+        "--databricks-dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            "directory of saved Databricks usage query runs; defaults to WEIR_DATABRICKS_USAGE_DIR"
+        ),
     )
     report.add_argument(
         "--anthropic-dir",
