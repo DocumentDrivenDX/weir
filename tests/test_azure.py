@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -684,3 +685,14 @@ def test_records_are_streamed_not_stored(tmp_path: Path) -> None:
 
     assert live() - before <= 3
     assert sum(1 for _ in records) == 250
+
+
+@pytest.mark.parametrize("make", [Path.mkdir, os.mkfifo])
+def test_manifest_that_is_not_a_regular_file_is_an_error(
+    tmp_path: Path, make: Callable[[Path], None]
+) -> None:
+    _write_csv(tmp_path / "part0.csv", _row())
+    make(tmp_path / "manifest.json")
+
+    with _fails("azure: invalid manifest 'manifest.json': not a regular file"):
+        _fetch(tmp_path)

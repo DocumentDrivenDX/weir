@@ -17,7 +17,8 @@ describes the export and each partition. It includes `exportConfig.resourceId`,
 `dataRowCount`, and each blob's `blobName` and `dataRowCount`.
 
 Recognize layout recursively: search the given directory for `manifest.json`
-at any depth; each directory containing one is a run folder, and its parent
+at any depth (one that is not a regular file is an error); each directory
+containing one is a run folder, and its parent
 folder's name is the period. CSV or CSV.GZ files directly in the given
 directory are loose files. Any CSV/CSV.GZ elsewhere without a containing
 run manifest is an error naming the file, since silently skipping it would

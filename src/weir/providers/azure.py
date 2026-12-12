@@ -270,6 +270,9 @@ def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
                     f"azure: '{_relative(directory / name, root)}' is a symbolic link; "
                     "links are not read"
                 )
+        manifest = directory / _MANIFEST
+        if _MANIFEST in subdirs or (_MANIFEST in files and not manifest.is_file()):
+            raise _invalid(manifest, root, "not a regular file")
         if _MANIFEST in files:
             runs.append(directory)
         if _MANIFEST in files or (directory != root and directory.parent in inside_run):
