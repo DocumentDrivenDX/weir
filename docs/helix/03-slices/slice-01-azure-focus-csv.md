@@ -27,7 +27,7 @@ Do not touch the other providers, the CLI or `model.py`. Keep
 - Timestamps are ISO 8601 and must carry a zone (`Z` or offset); a naive
   timestamp raises `ValueError` with the CSV line number.
 - Costs parse with `Decimal`; negative values (credits) are kept. An
-  unparseable cost raises `ValueError` with the line number.
+  unparseable or non-finite cost raises `ValueError` with the line number.
 - `Tags` is a JSON object; values become `str`. Empty or absent gives `{}`.
 - Empty `SubAccountId` or `ResourceId` becomes `None`.
 - Errors from `CostRecord` validation propagate, prefixed with the line number.
@@ -37,8 +37,9 @@ Do not touch the other providers, the CLI or `model.py`. Keep
   `fetch` raises `RuntimeError` naming the variable.
 - Reads every `*.csv` and `*.csv.gz` file in the directory (not recursive),
   sorted by name.
-- Yields only records overlapping `[start, end)`: `record.start < end` and
-  `record.end > start`.
+- Yields a record only when its `ChargePeriodStart` is in `[start, end)`:
+  `start <= record.charge_period_start < end`. Adjacent windows therefore
+  never count the same charge twice, even when its charge period spans both.
 
 ## Sample data
 
@@ -59,7 +60,9 @@ from the FOCUS spec repository without checking its licence.
    naive timestamp, bad cost; message names the column or line.
 3. `test_azure.py::test_fetch_filters_window_and_reads_gzip`: copy the sample
    to a temp dir once plain and once gzipped under another name; the window
-   excludes the out-of-range row; boundary row touching `end` is excluded.
+   excludes the out-of-range row; a row starting at `end` is excluded. Also
+   test adjacent windows with a charge period spanning their boundary: it
+   appears only in the window containing its start.
 4. `test_azure.py::test_requires_directory`: no arg, no env raises
    `RuntimeError` mentioning `WEIR_AZURE_FOCUS_DIR`.
 
