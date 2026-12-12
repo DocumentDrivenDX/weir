@@ -6,8 +6,9 @@ import csv
 import gzip
 import json
 import os
+import re
 import zlib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO, cast
@@ -20,8 +21,17 @@ ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
 
 _MANIFEST = "manifest.json"
 
-# The last two are not called until run discovery and overlap checks land.
-__all__ = ["ENV_VAR", "AzureProvider", "_iter_part_records", "_read_manifest"]
+_SUBMITTED_TIME = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{7})Z", re.ASCII)
+
+# Not called by ``fetch`` until overlap checks land.
+__all__ = [
+    "ENV_VAR",
+    "AzureProvider",
+    "_azure_run_parts",
+    "_find_run_dirs",
+    "_iter_part_records",
+    "_select_latest_runs",
+]
 
 
 class AzureProvider:
@@ -56,10 +66,14 @@ class AzureProvider:
                         yield record
 
 
+def _is_export(name: str) -> bool:
+    return name.endswith((".csv", ".csv.gz"))
+
+
 def _sorted_exports(directory: Path) -> list[Path]:
     """Every ``*.csv`` and ``*.csv.gz`` file in ``directory``, sorted by name."""
     return sorted(
-        (path for path in directory.iterdir() if path.name.endswith((".csv", ".csv.gz"))),
+        (path for path in directory.iterdir() if _is_export(path.name)),
         key=lambda path: path.name,
     )
 
@@ -228,3 +242,117 @@ def _iter_part_records(path: Path, expected_rows: int, *, root: Path) -> Iterato
             f"azure: part '{_relative(path, root)}' has {rows} data rows; "
             f"manifest declares {expected_rows}"
         )
+
+
+def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
+    """Find every run folder under ``root``, and every CSV that belongs to none.
+
+    A run folder is any directory holding a manifest. The second list is the
+    CSV and CSV.GZ files below ``root`` that no run folder contains; files
+    directly in ``root`` are loose exports and are in neither list.
+    """
+
+    def fail(error: OSError) -> None:
+        raise error  # ``os.walk`` would otherwise skip what it cannot list.
+
+    runs: list[Path] = []
+    strays: list[Path] = []
+    inside_run: set[Path] = set()
+    seen: set[tuple[int, int]] = set()
+    # Links are followed, so that linked exports are not silently left out.
+    for current, subdirs, files in os.walk(root, onerror=fail, followlinks=True):
+        directory = Path(current)
+        status = directory.stat()
+        identity = (status.st_dev, status.st_ino)
+        if identity in seen:
+            raise ValueError(
+                f"azure: directory '{_relative(directory, root)}' is reached twice through links"
+            )
+        seen.add(identity)
+        subdirs.sort()  # walk, and so report, in a stable order
+        if _MANIFEST in files:
+            runs.append(directory)
+        if _MANIFEST in files or (directory != root and directory.parent in inside_run):
+            inside_run.add(directory)
+        elif directory != root:
+            strays.extend(directory / name for name in sorted(files) if _is_export(name))
+    return runs, strays
+
+
+def _parse_submitted_time(value: str) -> tuple[datetime, int]:
+    """Split ``YYYY-MM-DDTHH:MM:SS.fffffffZ`` into whole seconds and 100 ns ticks.
+
+    ``datetime`` holds only microseconds, so the seventh digit would be lost.
+    """
+    match = _SUBMITTED_TIME.fullmatch(value)
+    if match is None:
+        raise ValueError(f"{value!r} is not a UTC time with seven fractional digits")
+    return datetime.fromisoformat(f"{match[1]}+00:00"), int(match[2])
+
+
+def _submitted_time(manifest: dict[str, object], run_dir: Path, root: Path) -> tuple[datetime, int]:
+    run = manifest.get("runInfo")
+    if isinstance(run, dict):
+        value = cast("dict[str, object]", run).get("submittedTime")
+        if isinstance(value, str):
+            try:
+                return _parse_submitted_time(value)
+            except ValueError:
+                pass
+    raise ValueError(
+        f"azure: run '{_relative(run_dir, root)}' has missing or invalid submittedTime"
+    )
+
+
+def _select_latest_runs(run_dirs: Iterable[Path], *, root: Path) -> list[Path]:
+    """The most recently submitted run of each export and period.
+
+    Runs compete when their manifests name the same export resource ID and
+    their parent folders have the same name. Only the fields needed to choose
+    are read here: an older run's other contents do not matter, and a broken
+    newest run is not replaced by an older one.
+    """
+    groups: dict[tuple[str, str], list[tuple[tuple[datetime, int], Path]]] = {}
+    for run_dir in run_dirs:
+        path = run_dir / _MANIFEST
+        manifest = _load_manifest(path, root)
+        export = _object_field(manifest, "exportConfig", path, root)
+        resource_id = _text_field(export, "exportConfig.resourceId", path, root)
+        # Absolute, so the period has a name even when ``root`` is the run.
+        period = Path(os.path.abspath(run_dir)).parent.name
+        submitted = _submitted_time(manifest, run_dir, root)
+        groups.setdefault((resource_id, period), []).append((submitted, run_dir))
+
+    selected: list[Path] = []
+    for runs in groups.values():
+        latest = max(submitted for submitted, _ in runs)
+        newest = sorted(run_dir for submitted, run_dir in runs if submitted == latest)
+        if len(newest) > 1:
+            raise ValueError(
+                f"azure: runs '{_relative(newest[0], root)}' and "
+                f"'{_relative(newest[1], root)}' have the same submittedTime"
+            )
+        selected.append(newest[0])
+    return sorted(selected)
+
+
+def _azure_run_parts(
+    run_dir: Path, *, root: Path, manifest: dict[str, object] | None = None
+) -> Iterator[Path]:
+    """Yield the parts a run's manifest lists, in manifest order.
+
+    Nothing is yielded unless the manifest is valid and every part it lists
+    exists. ``manifest`` is the already validated manifest, if the caller has
+    read it.
+    """
+    path = run_dir / _MANIFEST
+    if manifest is None:
+        manifest = _read_manifest(path, root=root)
+    parts = [
+        _part_path(run_dir, blob_name, path, root=root)
+        for blob_name, _ in _blobs(manifest, path, root)
+    ]
+    for part in parts:
+        if not part.exists():
+            raise _missing_part(part, root)
+    yield from parts

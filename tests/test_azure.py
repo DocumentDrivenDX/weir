@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 import shutil
 from datetime import UTC, datetime
@@ -18,9 +19,13 @@ import pytest
 
 from weir.providers.azure import (
     AzureProvider,
+    _azure_run_parts,
+    _find_run_dirs,
     _iter_part_records,
+    _parse_submitted_time,
     _part_path,
     _read_manifest,
+    _select_latest_runs,
 )
 
 SAMPLE = Path(__file__).parent / "data" / "azure_focus_sample.csv"
@@ -311,3 +316,182 @@ def test_part_with_the_declared_rows_reads_cleanly(tmp_path: Path) -> None:
     path = _write_csv(tmp_path / "part0.csv", _row(), _row())
 
     assert len(list(_iter_part_records(path, 2, root=tmp_path))) == 2
+
+
+def test_find_run_dirs_searches_every_depth(tmp_path: Path) -> None:
+    runs = [tmp_path / "a/b/c/period/run-1", tmp_path / "period/run-2"]
+    for run in runs:
+        _save(run, _manifest(("part0.csv", 0)))
+        _write_csv(run / "part0.csv")
+    _write_csv(tmp_path / "loose.csv")
+    _write_csv(tmp_path / "period/run-2/nested/extra.csv")
+
+    assert _find_run_dirs(tmp_path) == (runs, [])
+
+
+def test_find_run_dirs_names_csvs_outside_any_run(tmp_path: Path) -> None:
+    _save(tmp_path / "period/run", _manifest())
+    plain = _write_csv(tmp_path / "period/stray.csv")
+    zipped = _write_csv(tmp_path / "other/deep/stray.csv.gz")
+    (tmp_path / "other/notes.txt").write_text("ignored", encoding="utf-8")
+
+    assert _find_run_dirs(tmp_path) == ([tmp_path / "period/run"], [zipped, plain])
+
+
+def test_root_that_is_a_run_folder_is_a_run(tmp_path: Path) -> None:
+    _save(tmp_path, _manifest(("part0.csv", 0)))
+    _write_csv(tmp_path / "part0.csv")
+
+    assert _find_run_dirs(tmp_path) == ([tmp_path], [])
+    assert _select_latest_runs([tmp_path], root=tmp_path) == [tmp_path]
+
+
+def test_find_run_dirs_follows_links_but_not_twice(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _save(tmp_path / "elsewhere/run", _manifest())
+    os.symlink(tmp_path / "elsewhere", root / "period", target_is_directory=True)
+
+    assert _find_run_dirs(root) == ([root / "period/run"], [])
+
+    os.symlink(root, root / "period/run/loop", target_is_directory=True)
+    with pytest.raises(ValueError, match="is reached twice through links"):
+        _find_run_dirs(root)
+
+
+def test_find_run_dirs_needs_a_directory(tmp_path: Path) -> None:
+    with pytest.raises(OSError):
+        _find_run_dirs(tmp_path / "nope")
+
+
+def test_submitted_time_keeps_all_seven_digits() -> None:
+    whole = datetime(2025, 8, 2, 3, 4, 5, tzinfo=UTC)
+
+    assert _parse_submitted_time("2025-08-02T03:04:05.1234567Z") == (whole, 1234567)
+    assert _parse_submitted_time("2025-08-02T03:04:05.0000001Z") == (whole, 1)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "2025-08-02T03:04:05Z",
+        "2025-08-02T03:04:05.123456Z",
+        "2025-08-02T03:04:05.12345678Z",
+        "2025-08-02T03:04:05.1234567+00:00",
+        "2025-08-02T03:04:05.1234567",
+        "2025-08-02 03:04:05.1234567Z",
+        "2025-13-02T03:04:05.1234567Z",
+        "2025-08-02T03:04:05.1234567Z\n",
+    ],
+)
+def test_submitted_time_rejects_other_shapes(value: str) -> None:
+    with pytest.raises(ValueError):
+        _parse_submitted_time(value)
+
+
+def test_latest_run_is_chosen_by_the_last_digit_alone(tmp_path: Path) -> None:
+    # Name order and modification time both point at the older run.
+    newer = tmp_path / "period/a-run"
+    older = tmp_path / "period/z-run"
+    _save(newer, _manifest(submitted="2025-08-02T00:00:00.0000002Z"))
+    _save(older, _manifest(submitted="2025-08-02T00:00:00.0000001Z"))
+    os.utime(newer, (0, 0))
+    os.utime(newer / "manifest.json", (0, 0))
+
+    assert _select_latest_runs([older, newer], root=tmp_path) == [newer]
+    assert _select_latest_runs([newer, older], root=tmp_path) == [newer]
+
+
+def test_equal_latest_submitted_times_are_ambiguous(tmp_path: Path) -> None:
+    runs = [tmp_path / "period/run-b", tmp_path / "period/run-a"]
+    for run in runs:
+        _save(run, _manifest())
+
+    with _fails("azure: runs 'period/run-a' and 'period/run-b' have the same submittedTime"):
+        _select_latest_runs(runs, root=tmp_path)
+
+
+@pytest.mark.parametrize("submitted", ["yesterday", None])
+@pytest.mark.parametrize("others", [0, 1])
+def test_missing_or_bad_submitted_time_fails(
+    tmp_path: Path, submitted: str | None, others: int
+) -> None:
+    bad = tmp_path / "period/run"
+    manifest = _manifest()
+    _edit(manifest, ("runInfo", "submittedTime"), _ABSENT if submitted is None else submitted)
+    _save(bad, manifest)
+    runs = [bad]
+    if others:
+        runs.append(tmp_path / "period/other")
+        _save(runs[-1], _manifest())
+
+    with _fails("azure: run 'period/run' has missing or invalid submittedTime"):
+        _select_latest_runs(runs, root=tmp_path)
+
+
+def test_runs_compete_only_within_one_export_and_period_name(tmp_path: Path) -> None:
+    other_export = tmp_path / "x/202507/run-other"
+    older = tmp_path / "x/202507/run-old"
+    newer = tmp_path / "y/202507/run-new"  # same period name, another path
+    other_period = tmp_path / "x/202506/run"
+    _save(other_export, _manifest(resource_id="/synthetic/exports/two"))
+    _save(older, _manifest(submitted="2025-08-01T00:00:00.0000000Z"))
+    _save(newer, _manifest())
+    _save(other_period, _manifest(submitted="2025-07-01T00:00:00.0000000Z"))
+
+    selected = _select_latest_runs([other_export, older, newer, other_period], root=tmp_path)
+
+    assert selected == [other_period, other_export, newer]
+
+
+def test_older_run_contents_do_not_matter(tmp_path: Path) -> None:
+    older = tmp_path / "period/old"
+    newer = tmp_path / "period/new"
+    broken = _manifest(("part0.csv", 1), submitted="2025-08-01T00:00:00.0000000Z")
+    broken["blobCount"] = 5
+    _save(older, broken)
+    _save(newer, _manifest())
+
+    assert _select_latest_runs([older, newer], root=tmp_path) == [newer]
+
+
+def test_incomplete_latest_run_does_not_fall_back(tmp_path: Path) -> None:
+    older = tmp_path / "period/old"
+    newer = tmp_path / "period/new"
+    _save(older, _manifest(("part0.csv", 0), submitted="2025-08-01T00:00:00.0000000Z"))
+    _write_csv(older / "part0.csv")
+    _save(newer, _manifest(("part0.csv", 0)))
+
+    selected = _select_latest_runs([older, newer], root=tmp_path)
+
+    assert selected == [newer]
+    with _fails("azure: missing part 'period/new/part0.csv' listed by 'period/new/manifest.json'"):
+        next(_azure_run_parts(newer, root=tmp_path))
+
+
+def test_run_parts_are_the_listed_files_in_manifest_order(tmp_path: Path) -> None:
+    run = tmp_path / "period/run"
+    _save(run, _manifest(("part1.csv", 0), ("part0.csv", 0)))
+    for name in ("part0.csv", "part1.csv", "unlisted.csv"):
+        _write_csv(run / name)
+
+    assert list(_azure_run_parts(run, root=tmp_path)) == [run / "part1.csv", run / "part0.csv"]
+
+
+def test_run_parts_yields_nothing_when_a_later_part_is_missing(tmp_path: Path) -> None:
+    run = tmp_path / "period/run"
+    _save(run, _manifest(("part0.csv", 0), ("part1.csv", 0)))
+    _write_csv(run / "part0.csv")
+
+    with _fails("azure: missing part 'period/run/part1.csv' listed by 'period/run/manifest.json'"):
+        next(_azure_run_parts(run, root=tmp_path))
+
+
+def test_run_parts_validates_the_manifest(tmp_path: Path) -> None:
+    manifest = _manifest()
+    manifest["blobCount"] = 2
+    _save(tmp_path, manifest)
+
+    with _fails("azure: manifest 'manifest.json' declares 2 parts; found 0"):
+        next(_azure_run_parts(tmp_path, root=tmp_path))
