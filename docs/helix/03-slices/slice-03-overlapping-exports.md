@@ -108,8 +108,9 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   (provider, subscription-or-None, start day, and source) plus row counters.
   `AzureProvider.fetch` can raise late, after yielding earlier records. Its
   docstring must say callers must not use/report figures from an unfinished
-  read. `weir report` must consume the full fetch stream before calling
-  `totals` or printing; if reading raises, it prints no figures.
+  read. `weir report` adds records up as it reads them, keeping none, so its
+  memory does not grow with the number of rows; it prints only after the
+  stream is exhausted, and if reading raises, it prints no figures.
 - Exact diagnostics (paths shown relative to the input directory):
   - `azure: overlapping charge days in 'older.csv' and 'newer.csv' for Microsoft / synthetic-subscription-1 on 2025-07-01`
   - `azure: invalid manifest 'period/run/manifest.json': <reason>`
@@ -214,9 +215,9 @@ an iterator without storing `CostRecord`s (only overlap keys are retained).
 
 ### Job 4: CLI all-or-nothing reporting tests (`test_cli.py` only)
 
-The current `_cmd_report(args: argparse.Namespace) -> int` already consumes
-`list(provider.fetch(...))` inside its error handler before calling
-`totals` or printing. Keep that behavior; no `cli.py` change is needed.
+`_cmd_report(args: argparse.Namespace) -> int` passes
+`provider.fetch(...)` straight to `totals`, inside its error handler, and
+prints only after `totals` returns.
 Tests: a bad later part after a readable first part returns 1 with exact
 stderr and empty stdout; overlap errors have empty stdout; valid report keeps
 current CSV and table behavior. Run the focused Azure and CLI tests while

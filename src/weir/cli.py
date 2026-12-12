@@ -110,18 +110,20 @@ def _cmd_report(args: argparse.Namespace) -> int:
     directory = Path(args.azure_dir) if args.azure_dir else None
     provider = AzureProvider(directory)
     try:
-        records = list(provider.fetch(start, end))
+        # ``totals`` adds each record up as it is read, keeping none of them,
+        # and returns only after the last one was read and checked. Nothing is
+        # printed before that, so a failed read reports no figures.
+        result = totals(provider.fetch(start, end))
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"weir: {exc}", file=sys.stderr)
         return 1
 
-    if not records:
+    if not result:
         print(f"No costs found from {start:%Y-%m-%d} to {end:%Y-%m-%d}.", file=sys.stderr)
         if args.format == "csv":
             _print_csv([])
         return 0
 
-    result = totals(records)
     if args.format == "csv":
         _print_csv(result)
     else:

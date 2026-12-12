@@ -1,4 +1,5 @@
 import json
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -363,3 +364,24 @@ def test_report_bad_time_in_a_loose_file_names_the_file(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == f"weir: azure: cannot read file 'odd.csv': line 2: {reason}\n"
+
+
+def test_report_memory_does_not_grow_with_the_rows(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def peak(rows: int) -> int:
+        directory = write_export(
+            tmp_path / str(rows), "export.csv", *[july_row("sub-a", "1.00", "1.00")] * rows
+        )
+        tracemalloc.start()
+        try:
+            assert report(directory, "csv") == 0
+            return tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+    peak(10)  # first-use imports and caches
+    small, large = peak(1_000), peak(20_000)
+
+    capsys.readouterr()
+    assert large - small < 500_000
