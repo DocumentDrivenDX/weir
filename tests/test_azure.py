@@ -5,26 +5,30 @@
 
 from __future__ import annotations
 
+import gc
 import gzip
 import json
 import os
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
 
 import pytest
 
+from weir.model import CostRecord
 from weir.providers.azure import (
     AzureProvider,
     _azure_run_parts,
     _find_run_dirs,
     _iter_part_records,
+    _iter_sources,
     _parse_submitted_time,
     _part_path,
     _read_manifest,
+    _record_day_key,
     _select_latest_runs,
 )
 
@@ -89,12 +93,13 @@ def _fails(message: str) -> pytest.RaisesExc[ValueError]:
 
 
 def _export_dir(tmp_path: Path) -> Path:
-    """The sample once plain and once gzipped under another name."""
+    """The sample once plain and once, as another provider, gzipped."""
     export_dir = tmp_path / "exports"
     export_dir.mkdir()
     shutil.copy(SAMPLE, export_dir / "focus-a.csv")
-    with SAMPLE.open("rb") as plain, gzip.open(export_dir / "focus-b.csv.gz", "wb") as gz:
-        shutil.copyfileobj(plain, gz)
+    other = SAMPLE.read_text(encoding="utf-8").replace("Microsoft,", "SyntheticCloud,")
+    with gzip.open(export_dir / "focus-b.csv.gz", "wt", encoding="utf-8") as gz:
+        gz.write(other)
     return export_dir
 
 
@@ -495,3 +500,162 @@ def test_run_parts_validates_the_manifest(tmp_path: Path) -> None:
 
     with _fails("azure: manifest 'manifest.json' declares 2 parts; found 0"):
         next(_azure_run_parts(tmp_path, root=tmp_path))
+
+
+def _run(run_dir: Path, *parts: list[str], resource_id: str = "/synthetic/exports/one") -> Path:
+    """A run folder whose parts hold the given rows."""
+    listed = [(f"part{index}.csv", len(rows)) for index, rows in enumerate(parts)]
+    for (name, _), rows in zip(listed, parts, strict=True):
+        _write_csv(run_dir / name, *rows)
+    _save(run_dir, _manifest(*listed, resource_id=resource_id))
+    return run_dir
+
+
+def _fetch(root: Path) -> list[CostRecord]:
+    return list(AzureProvider(root).fetch(JULY_START, AUGUST_START))
+
+
+def _overlap(first: str, second: str, sub: str = "synthetic-subscription-1") -> str:
+    return (
+        f"azure: overlapping charge days in '{first}' and '{second}' "
+        f"for Microsoft / {sub} on 2025-07-01"
+    )
+
+
+def test_record_day_key_uses_the_utc_start_day(tmp_path: Path) -> None:
+    row = "2025-07-02T01:00:00+02:00,2025-07-03T00:00:00Z,USD,Microsoft,svc,,1.00,1.00"
+    path = _write_csv(tmp_path / "part0.csv", row)
+
+    record = next(_iter_part_records(path, 1, root=tmp_path))
+
+    assert _record_day_key(record) == ("Microsoft", None, date(2025, 7, 1))
+
+
+@pytest.mark.parametrize(("sub", "shown"), [("synthetic-subscription-1", None), ("", "-")])
+def test_same_day_in_two_loose_files_fails(tmp_path: Path, sub: str, shown: str | None) -> None:
+    _write_csv(tmp_path / "newer.csv", _row(sub))
+    _write_csv(tmp_path / "older.csv", _row(sub))
+
+    with _fails(_overlap("newer.csv", "older.csv", shown or sub)):
+        _fetch(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _row(day=2),
+        _row("synthetic-subscription-2"),
+        _row().replace("Microsoft", "SyntheticCloud"),
+    ],
+)
+def test_different_day_subscription_or_provider_passes(tmp_path: Path, other: str) -> None:
+    # The first row's period lasts the month, but only its start day counts.
+    monthly = _row().replace("2025-07-02", "2025-08-01")
+    _write_csv(tmp_path / "a.csv", monthly)
+    _write_csv(tmp_path / "b.csv", other)
+
+    assert len(_fetch(tmp_path)) == 2
+
+
+def test_identical_rows_in_one_loose_file_both_count(tmp_path: Path) -> None:
+    _write_csv(tmp_path / "a.csv", _row(), _row())
+
+    assert len(_fetch(tmp_path)) == 2
+
+
+def test_parts_of_one_run_may_share_a_day(tmp_path: Path) -> None:
+    _run(tmp_path / "period/run", [_row(), _row()], [_row()])
+
+    assert len(_fetch(tmp_path)) == 3
+
+
+def test_two_exports_with_the_same_day_fail(tmp_path: Path) -> None:
+    _run(tmp_path / "one/period/run", [_row()])
+    _run(tmp_path / "two/period/run", [_row()], resource_id="/synthetic/exports/two")
+
+    with _fails(_overlap("one/period/run/part0.csv", "two/period/run/part0.csv")):
+        _fetch(tmp_path)
+
+
+def test_run_and_loose_file_with_the_same_day_fail(tmp_path: Path) -> None:
+    _run(tmp_path / "period/run", [_row("synthetic-subscription-2")], [_row()])
+    _write_csv(tmp_path / "loose.csv", _row())
+
+    with _fails(_overlap("period/run/part1.csv", "loose.csv")):
+        _fetch(tmp_path)
+
+
+def test_superseded_run_is_not_an_overlap(tmp_path: Path) -> None:
+    older = _run(tmp_path / "period/old", [_row()])
+    _save(older, _manifest(("part0.csv", 1), submitted="2025-08-01T00:00:00.0000000Z"))
+    _run(tmp_path / "period/new", [_row(), _row()])
+
+    assert len(_fetch(tmp_path)) == 2
+
+
+def test_root_run_folder_is_read_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _run(tmp_path, [_row()])
+    monkeypatch.chdir(tmp_path)
+
+    assert len(_fetch(tmp_path)) == 1
+    assert len(_fetch(Path("."))) == 1
+
+
+def test_csv_outside_a_run_is_refused(tmp_path: Path) -> None:
+    _run(tmp_path / "period/run", [_row()])
+    _write_csv(tmp_path / "period/stray.csv", _row(day=2))
+
+    with _fails("azure: 'period/stray.csv' is not in a run folder (no manifest.json)"):
+        _fetch(tmp_path)
+
+
+def test_broken_part_outside_the_window_still_fails(tmp_path: Path) -> None:
+    run = _run(tmp_path / "period/run", [_row()], [_row(day=2)])
+    _save(run, _manifest(("part0.csv", 1), ("part1.csv", 3)))
+
+    with _fails("azure: part 'period/run/part1.csv' has 1 data rows; manifest declares 3"):
+        list(AzureProvider(tmp_path).fetch(AUGUST_START, SEPTEMBER_START))
+
+
+def test_overlap_outside_the_window_still_fails(tmp_path: Path) -> None:
+    _write_csv(tmp_path / "a.csv", _row())
+    _write_csv(tmp_path / "b.csv", _row())
+
+    with _fails(_overlap("a.csv", "b.csv")):
+        list(AzureProvider(tmp_path).fetch(AUGUST_START, SEPTEMBER_START))
+
+
+def test_bad_manifest_of_a_later_run_fails_before_any_record(tmp_path: Path) -> None:
+    good = _run(tmp_path / "a/run", [_row()])
+    bad = _run(tmp_path / "b/run", [_row(day=2)])
+    manifest = _manifest(("part0.csv", 1))
+    manifest["dataRowCount"] = 2
+    _save(bad, manifest)
+
+    records = _iter_sources([good, bad], [], JULY_START, AUGUST_START, root=tmp_path)
+
+    with pytest.raises(ValueError, match=r"invalid manifest 'b/run/manifest\.json'"):
+        next(records)
+
+
+def test_truncated_gzip_loose_file_is_a_value_error(tmp_path: Path) -> None:
+    (tmp_path / "a.csv.gz").write_bytes(gzip.compress(HEADER.encode())[:-8])
+
+    with pytest.raises(ValueError, match=r"^azure: cannot read file 'a\.csv\.gz': "):
+        _fetch(tmp_path)
+
+
+def test_records_are_streamed_not_stored(tmp_path: Path) -> None:
+    _run(tmp_path / "period/run", [_row()] * 500, [_row()] * 500)
+
+    def live() -> int:
+        gc.collect()
+        return sum(isinstance(item, CostRecord) for item in gc.get_objects())
+
+    before = live()
+    records = AzureProvider(tmp_path).fetch(JULY_START, AUGUST_START)
+    for _ in range(750):
+        next(records)
+
+    assert live() - before <= 3
+    assert sum(1 for _ in records) == 250

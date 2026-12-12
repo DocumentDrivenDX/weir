@@ -9,7 +9,7 @@ import os
 import re
 import zlib
 from collections.abc import Iterable, Iterator
-from datetime import datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -22,16 +22,6 @@ ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
 _MANIFEST = "manifest.json"
 
 _SUBMITTED_TIME = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{7})Z", re.ASCII)
-
-# Not called by ``fetch`` until overlap checks land.
-__all__ = [
-    "ENV_VAR",
-    "AzureProvider",
-    "_azure_run_parts",
-    "_find_run_dirs",
-    "_iter_part_records",
-    "_select_latest_runs",
-]
 
 
 class AzureProvider:
@@ -47,6 +37,16 @@ class AzureProvider:
         Containment rather than overlap keeps adjacent windows disjoint: a
         charge starting exactly at ``end`` belongs to the next window only,
         so reading ``[a, b)`` then ``[b, c)`` counts every charge once.
+
+        The directory may hold loose FOCUS CSV files and Cost Management run
+        folders at any depth; only the newest run of each export and period is
+        read. Two of those sources with charges starting on the same day for
+        the same provider and sub-account are an error.
+
+        An error can be raised late, after earlier records have been yielded:
+        a part's row count and an overlap are only known once the rows have
+        been read. Callers must not use or report figures from a read that has
+        not finished.
         """
         directory = self.export_dir
         if directory is None:
@@ -54,16 +54,16 @@ class AzureProvider:
             if from_env is None:
                 raise RuntimeError(f"azure: set {ENV_VAR} or pass export_dir")
             directory = Path(from_env)
-        paths = _sorted_exports(Path(directory))
-        return self._iter_records(paths, start, end)
-
-    @staticmethod
-    def _iter_records(paths: list[Path], start: datetime, end: datetime) -> Iterator[CostRecord]:
-        for path in paths:
-            with _open(path) as stream:
-                for record in read_focus_csv(stream):
-                    if start <= record.charge_period_start < end:
-                        yield record
+        root = Path(directory)
+        run_dirs, strays = _find_run_dirs(root)
+        if strays:
+            raise ValueError(
+                f"azure: '{_relative(strays[0], root)}' is not in a run folder (no {_MANIFEST})"
+            )
+        # If ``root`` is itself a run, the files in it are parts, not loose exports.
+        loose_paths = [] if root in run_dirs else _sorted_exports(root)
+        selected = _select_latest_runs(run_dirs, root=root)
+        return _iter_sources(selected, loose_paths, start, end, root=root)
 
 
 def _is_export(name: str) -> bool:
@@ -356,3 +356,68 @@ def _azure_run_parts(
         if not part.exists():
             raise _missing_part(part, root)
     yield from parts
+
+
+def _record_day_key(record: CostRecord) -> tuple[str, str | None, date]:
+    """What two sources may not both report: provider, sub-account and start day."""
+    day = record.charge_period_start.astimezone(UTC).date()
+    return record.provider_name, record.sub_account_id, day
+
+
+def _iter_run_records(
+    parts: list[tuple[Path, int]], root: Path
+) -> Iterator[tuple[Path, CostRecord]]:
+    for path, expected_rows in parts:
+        for record in _iter_part_records(path, expected_rows, root=root):
+            yield path, record
+
+
+def _iter_loose_records(path: Path, root: Path) -> Iterator[tuple[Path, CostRecord]]:
+    try:
+        with _open(path) as stream:
+            for record in read_focus_csv(stream):
+                yield path, record
+    except (EOFError, csv.Error, zlib.error) as exc:
+        # Unlike ``OSError`` and ``ValueError``, callers do not expect these.
+        raise ValueError(f"azure: cannot read file '{_relative(path, root)}': {exc}") from exc
+
+
+def _iter_sources(
+    run_dirs: Iterable[Path],
+    loose_paths: Iterable[Path],
+    start: datetime,
+    end: datetime,
+    *,
+    root: Path,
+) -> Iterator[CostRecord]:
+    """Stream every run and loose file, refusing days reported by two of them.
+
+    A run with all its parts is one source, and so is each loose file. Every
+    record is checked, including those outside ``[start, end)``. Only the
+    overlap keys are kept in memory, not the records.
+    """
+    runs: list[list[tuple[Path, int]]] = []
+    # Every manifest is checked before the first record is yielded.
+    for run_dir in run_dirs:
+        path = run_dir / _MANIFEST
+        manifest = _read_manifest(path, root=root)
+        parts = _azure_run_parts(run_dir, root=root, manifest=manifest)
+        rows = [count for _, count in _blobs(manifest, path, root)]
+        runs.append(list(zip(parts, rows, strict=True)))
+
+    sources = [_iter_run_records(parts, root) for parts in runs]
+    sources += [_iter_loose_records(path, root) for path in loose_paths]
+    # For each key, the source that first had it and the file it was in.
+    owners: dict[tuple[str, str | None, date], tuple[int, Path]] = {}
+    for source, records in enumerate(sources):
+        for path, record in records:
+            key = _record_day_key(record)
+            owner, first_path = owners.setdefault(key, (source, path))
+            if owner != source:
+                provider, sub_account, day = key
+                raise ValueError(
+                    f"azure: overlapping charge days in '{_relative(first_path, root)}' and "
+                    f"'{_relative(path, root)}' for {provider} / {sub_account or '-'} on {day}"
+                )
+            if start <= record.charge_period_start < end:
+                yield record
