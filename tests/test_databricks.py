@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -10,134 +11,208 @@ import pytest
 
 from weir.providers.databricks import COLUMNS, DatabricksProvider
 
-
-def run(
-    folder: Path,
-    rows: list[list[str]],
-    bounds: str = "2025-07-01 2025-07-03",
-    run_time: str = "2025-07-04T12:00:00.000000Z",
-) -> None:
-    folder.mkdir(parents=True)
-    data = [",".join(COLUMNS)]
-    first, end = bounds.split()
-    data.extend(",".join([*row[:-4], str(len(rows)), first, end, run_time]) for row in rows)
-    # All test values are plain CSV-safe synthetic data.
-    (folder / "result.csv").write_text("\n".join(data) + "\n", encoding="utf-8")
+_TIME = "2025-07-04T12:00:00.000000Z"
 
 
-def row(day: str, cost: str, currency: str = "USD", **extra: str) -> list[str]:
-    values = {
+def data_row(
+    day: str, price: str, quantity: str, currency: str = "USD", **extra: str
+) -> dict[str, str]:
+    return {
+        "row_type": "DATA",
         "day": day,
         "workspace_id": "workspace-test",
         "product": "COMPUTE_TEST",
+        "usage_unit": "DBU",
         "currency": currency,
-        "list_cost": cost,
-        "usage_quantity": "2.5",
-        "usage_rows": "2",
+        "list_price": price,
+        "usage_quantity": quantity,
         "unpriced_rows": "0",
         "multiple_price_rows": "0",
-        "result_rows": "1",
-        "first_day": "2025-07-01",
-        "end_day": "2025-07-03",
-        "run_time_utc": "2025-07-04T12:00:00.000000Z",
         **extra,
     }
-    return [values[key] for key in COLUMNS]
 
 
-def bounds() -> tuple[datetime, datetime]:
+def marker() -> dict[str, str]:
+    return {
+        "row_type": "MARKER",
+        "day": "",
+        "workspace_id": "",
+        "product": "",
+        "usage_unit": "",
+        "currency": "",
+        "list_price": "",
+        "usage_quantity": "",
+        "unpriced_rows": "0",
+        "multiple_price_rows": "0",
+    }
+
+
+def run(
+    folder: Path,
+    rows: list[dict[str, str]],
+    first: str = "2025-07-01",
+    after: str = "2025-07-03",
+    run_time: str = _TIME,
+) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "result.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(COLUMNS)
+        for row in rows:
+            complete = {
+                **row,
+                "result_rows": str(len(rows)),
+                "first_day": first,
+                "end_day": after,
+                "run_time_utc": run_time,
+            }
+            writer.writerow([complete.get(column, "") for column in COLUMNS])
+
+
+def window() -> tuple[datetime, datetime]:
     return datetime(2025, 7, 1, tzinfo=UTC), datetime(2025, 7, 3, tzinfo=UTC)
 
 
-def test_reads_exact_list_cost_and_two_currencies(tmp_path: Path) -> None:
+def test_exact_decimal_prices_and_two_currencies(tmp_path: Path) -> None:
     run(
         tmp_path / "one",
-        [row("2025-07-01", "0.1234567890123456789"), row("2025-07-02", "2.00", "EUR")],
+        [
+            data_row("2025-07-01", "0.1234567890123456789", "1"),
+            data_row("2025-07-02", "2.00", "1", "EUR"),
+        ],
     )
-    records = list(DatabricksProvider(tmp_path).fetch(*bounds()))
-    assert [record.effective_cost for record in records] == [
+    records = list(DatabricksProvider(tmp_path).fetch(*window()))
+    assert [r.effective_cost for r in records] == [
         Decimal("0.1234567890123456789"),
         Decimal("2.00"),
     ]
-    assert records[0].billed_cost == records[0].effective_cost
+    assert all(r.basis == "list" for r in records)
 
 
-@pytest.mark.parametrize("column,value", [("unpriced_rows", "1"), ("multiple_price_rows", "1")])
-def test_refuses_missing_or_multiple_price(tmp_path: Path, column: str, value: str) -> None:
-    run(tmp_path / "one", [row("2025-07-01", "0", **{column: value})])
+def test_two_thousand_tiny_usage_rows_keep_exact_total(tmp_path: Path) -> None:
+    run(tmp_path / "one", [data_row("2025-07-01", "0.00000044", "2000")])
+    assert next(iter(DatabricksProvider(tmp_path).fetch(*window()))).effective_cost == Decimal(
+        "0.00088"
+    )
+
+
+@pytest.mark.parametrize("field,value", [("unpriced_rows", "1"), ("multiple_price_rows", "1")])
+def test_refuses_missing_or_multiple_price(tmp_path: Path, field: str, value: str) -> None:
+    run(tmp_path / "one", [data_row("2025-07-01", "0", "1", **{field: value})])
     with pytest.raises(ValueError, match="missing or multiple prices"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
+        list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
 def test_refuses_incomplete_result_marker(tmp_path: Path) -> None:
     folder = tmp_path / "one"
-    run(folder, [row("2025-07-01", "1")])
+    run(folder, [data_row("2025-07-01", "1", "1")])
     lines = (folder / "result.csv").read_text(encoding="utf-8").splitlines()
     cells = lines[1].split(",")
     cells[COLUMNS.index("result_rows")] = "2"
     lines[1] = ",".join(cells)
     (folder / "result.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="does not match saved result"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
+    with pytest.raises(ValueError, match="result_rows does not match"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
 def test_refuses_day_in_two_runs(tmp_path: Path) -> None:
-    run(tmp_path / "one", [row("2025-07-01", "1")])
-    run(tmp_path / "two", [row("2025-07-01", "2")])
+    run(tmp_path / "one", [data_row("2025-07-01", "1", "1")])
+    run(tmp_path / "two", [data_row("2025-07-01", "2", "1")])
     with pytest.raises(ValueError, match="both cover 2025-07-01"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
-
-
-def test_half_open_window(tmp_path: Path) -> None:
-    run(tmp_path / "one", [row("2025-07-01", "1"), row("2025-07-02", "2")])
-    end = datetime(2025, 7, 2, tzinfo=UTC)
-    records = list(DatabricksProvider(tmp_path).fetch(bounds()[0], end))
-    assert [record.charge_period_start.date().isoformat() for record in records] == ["2025-07-01"]
-
-
-def test_negative_correction_reduces_daily_total(tmp_path: Path) -> None:
-    run(tmp_path / "one", [row("2025-07-01", "5.00"), row("2025-07-01", "-2.00")])
-    records = list(DatabricksProvider(tmp_path).fetch(*bounds()))
-    assert sum((record.effective_cost for record in records), Decimal(0)) == Decimal("3.00")
+        list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
 def test_adjacent_runs_are_both_included(tmp_path: Path) -> None:
     run(
         tmp_path / "one",
-        [row("2025-07-01", "1.00")],
-        "2025-07-01 2025-07-02",
-        "2025-07-02T12:00:00Z",
+        [data_row("2025-07-01", "1", "1")],
+        "2025-07-01",
+        "2025-07-02",
+        "2025-07-03T12:00:00Z",
     )
-    run(
-        tmp_path / "two",
-        [row("2025-07-02", "2.00")],
-        "2025-07-02 2025-07-03",
-        "2025-07-04T12:00:00Z",
-    )
-    assert sum(
-        (record.effective_cost for record in DatabricksProvider(tmp_path).fetch(*bounds())),
-        Decimal(0),
-    ) == Decimal("3.00")
+    run(tmp_path / "two", [data_row("2025-07-02", "2", "1")], "2025-07-02", "2025-07-03", _TIME)
+    records = DatabricksProvider(tmp_path).fetch(*window())
+    assert sum((r.effective_cost for r in records), Decimal(0)) == Decimal("3")
 
 
-def test_refuses_rows_with_different_run_metadata(tmp_path: Path) -> None:
+def test_half_open_report_window(tmp_path: Path) -> None:
+    run(tmp_path / "one", [data_row("2025-07-01", "1", "1"), data_row("2025-07-02", "2", "1")])
+    records = list(
+        DatabricksProvider(tmp_path).fetch(window()[0], datetime(2025, 7, 2, tzinfo=UTC))
+    )
+    assert [r.charge_period_start.date().isoformat() for r in records] == ["2025-07-01"]
+
+
+def test_zero_usage_marker_is_accepted(tmp_path: Path) -> None:
+    run(tmp_path / "one", [marker()])
+    assert list(DatabricksProvider(tmp_path).fetch(*window())) == []
+
+
+def test_refuses_different_row_markers(tmp_path: Path) -> None:
     folder = tmp_path / "one"
-    run(folder, [row("2025-07-01", "1"), row("2025-07-02", "2")])
-    content = (folder / "result.csv").read_text(encoding="utf-8")
-    lines = content.splitlines()
-    lines[2] = lines[2].replace("2025-07-04T12:00:00.000000Z", "2025-07-05T12:00:00Z")
-    (folder / "result.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="metadata differs"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
+    run(folder, [data_row("2025-07-01", "1", "1"), data_row("2025-07-02", "2", "1")])
+    text = (folder / "result.csv").read_text(encoding="utf-8")
+    (folder / "result.csv").write_text(
+        text.replace(_TIME, "2025-07-05T12:00:00Z", 1), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="markers differ"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
-def test_refuses_unfinished_day(tmp_path: Path) -> None:
-    run(tmp_path / "one", [row("2025-07-02", "1")], run_time="2025-07-02T12:00:00Z")
-    with pytest.raises(ValueError, match="unfinished UTC day"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
+def test_refuses_last_day_inside_twelve_hour_delay(tmp_path: Path) -> None:
+    run(tmp_path / "one", [data_row("2025-07-02", "1", "1")], run_time="2025-07-03T11:59:00Z")
+    with pytest.raises(ValueError, match="too recent"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
-def test_refuses_huge_exponent(tmp_path: Path) -> None:
-    run(tmp_path / "one", [row("2025-07-01", "1e999999")])
+def test_accepts_negative_correction_quantity_and_lowers_cost(tmp_path: Path) -> None:
+    # The SQL groups signed ORIGINAL/RETRACTION/RESTATEMENT quantities before saving.
+    run(tmp_path / "one", [data_row("2025-07-01", "1", "3")])
+    records = list(DatabricksProvider(tmp_path).fetch(*window()))
+    assert records[0].effective_cost == Decimal("3")
+
+
+def test_refuses_huge_price_exponent(tmp_path: Path) -> None:
+    run(tmp_path / "one", [data_row("2025-07-01", "1e999999", "1")])
     with pytest.raises(ValueError, match="out of range"):
-        list(DatabricksProvider(tmp_path).fetch(*bounds()))
+        list(DatabricksProvider(tmp_path).fetch(*window()))
+
+
+def test_finds_nested_runs_and_refuses_stray_csv(tmp_path: Path) -> None:
+    run(
+        tmp_path / "2025" / "aug",
+        [data_row("2025-07-01", "1", "1")],
+        "2025-07-01",
+        "2025-07-02",
+        "2025-07-03T12:00:00Z",
+    )
+    assert len(list(DatabricksProvider(tmp_path).fetch(*window()))) == 1
+    run(tmp_path, [data_row("2025-07-02", "2", "1")], "2025-07-02", "2025-07-03")
+    assert len(list(DatabricksProvider(tmp_path).fetch(*window()))) == 2
+    stray = tmp_path / "nested" / "aug"
+    stray.mkdir(parents=True)
+    (stray / "export.csv").write_text("unexpected\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"without result\.csv"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
+
+
+def test_refuses_duplicate_result_key(tmp_path: Path) -> None:
+    row = data_row("2025-07-01", "1", "1")
+    run(tmp_path / "one", [row, row.copy()])
+    with pytest.raises(ValueError, match="duplicate result key"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
+
+
+def test_adds_note_for_uncovered_days(tmp_path: Path) -> None:
+    run(
+        tmp_path / "one",
+        [data_row("2025-07-01", "1", "1")],
+        "2025-07-01",
+        "2025-07-02",
+        "2025-07-03T12:00:00Z",
+    )
+    provider = DatabricksProvider(tmp_path)
+    list(provider.fetch(*window()))
+    assert (
+        provider.notes[-1] == "Databricks has no saved run covering 1 day(s) in the report window."
+    )

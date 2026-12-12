@@ -305,9 +305,9 @@ def test_report_shows_both_beside_each_other(
 
     assert _report("--anthropic-dir", str(claude)) == 0
     assert capsys.readouterr().out == (
-        "day,provider,account,currency,billed,effective\n"
-        "2025-07-01,Anthropic,workspace-a,USD,2.00,2.00\n"
-        "2025-07-01,OpenAI,project-a,USD,0.25,0.25\n"
+        "day,provider,account,currency,billed,effective,basis\n"
+        "2025-07-01,Anthropic,workspace-a,USD,2.00,2.00,billed\n"
+        "2025-07-01,OpenAI,project-a,USD,0.25,0.25,billed\n"
     )
 
 

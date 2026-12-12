@@ -13,7 +13,7 @@ export run against the manifest its query writes. The Anthropic and OpenAI
 connectors read saved cost report responses, one folder per report. `weir
 providers` lists all five; Databricks is still a stub that raises
 `NotImplementedError`. Tests pass under `make check`; `weir report --budget`
-exits with code 3 when a currency's billed total is over its limit.
+exits with code 3 when a currency's billed-cost or list-price total is over its limit.
 
 ## First connector: Azure, from FOCUS CSV exports
 

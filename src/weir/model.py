@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +32,10 @@ class CostRecord:
     charge_period_end: datetime
 
     billed_cost: Decimal
-    """FOCUS BilledCost: what the invoice charges for this line."""
+    """FOCUS BilledCost when ``basis='billed'``; source amount for list basis."""
 
     effective_cost: Decimal
-    """FOCUS EffectiveCost: amortized cost after commitments and discounts."""
+    """FOCUS EffectiveCost when billed; same source amount for list basis."""
 
     billing_currency: str
     """ISO 4217 code, e.g. ``"USD"``."""
@@ -44,8 +45,12 @@ class CostRecord:
 
     resource_id: str | None = None
     tags: dict[str, str] = field(default_factory=lambda: {})
+    basis: Literal["billed", "list"] = "billed"
+    """Whether the amounts are invoice billed cost or an effective list price."""
 
     def __post_init__(self) -> None:
+        if self.basis not in ("billed", "list"):
+            raise ValueError(f"basis must be 'billed' or 'list', got {self.basis!r}")
         if self.charge_period_end <= self.charge_period_start:
             raise ValueError("charge_period_end must be after charge_period_start")
         if len(self.billing_currency) != 3 or not self.billing_currency.isupper():

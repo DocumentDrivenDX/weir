@@ -20,20 +20,24 @@ SAMPLE_DIR = Path(__file__).parent / "data"
 # has no sub-account; the 2025-07-15 credit is -5.00/-5.00. Currency totals:
 # EUR 2.00/2.00 and USD (25.00-5.00)/(21.00-5.00) = 20.00/16.00.
 EXPECTED_SAMPLE_TABLE = (
-    "DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE\n"
-    "2025-07-01  Microsoft  -                                     EUR         2.00       2.00\n"
-    "2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00\n"
-    "2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00\n"
+    "DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE  "
+    "BASIS \n"
+    "2025-07-01  Microsoft  -                                     EUR         2.00       2.00  "
+    "billed\n"
+    "2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00  "
+    "billed\n"
+    "2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00  "
+    "billed\n"
     "\n"
     "TOTAL EUR  2.00  2.00\n"
     "TOTAL USD  20.00  16.00\n"
 )
 
 EXPECTED_SAMPLE_CSV = (
-    "day,provider,account,currency,billed,effective\n"
-    "2025-07-01,Microsoft,,EUR,2.00,2.00\n"
-    "2025-07-01,Microsoft,00000000-0000-0000-0000-000000000001,USD,25.00,21.00\n"
-    "2025-07-15,Microsoft,00000000-0000-0000-0000-000000000002,USD,-5.00,-5.00\n"
+    "day,provider,account,currency,billed,effective,basis\n"
+    "2025-07-01,Microsoft,,EUR,2.00,2.00,billed\n"
+    "2025-07-01,Microsoft,00000000-0000-0000-0000-000000000001,USD,25.00,21.00,billed\n"
+    "2025-07-15,Microsoft,00000000-0000-0000-0000-000000000002,USD,-5.00,-5.00,billed\n"
 )
 
 
@@ -85,13 +89,14 @@ def write_databricks_run(directory: Path) -> Path:
     run = directory / "run"
     run.mkdir(parents=True)
     row = {
+        "row_type": "DATA",
         "day": "2025-07-01",
         "workspace_id": "workspace-test",
         "product": "COMPUTE_TEST",
         "currency": "USD",
-        "list_cost": "1.00",
+        "usage_unit": "DBU",
+        "list_price": "0.50",
         "usage_quantity": "2",
-        "usage_rows": "1",
         "unpriced_rows": "0",
         "multiple_price_rows": "0",
         "result_rows": "1",
@@ -131,13 +136,53 @@ def test_databricks_report_warns_list_price_and_budget_basis(
     )
     captured = capsys.readouterr()
     if output == "table":
-        assert "2025-07-01  Databricks  workspace-test  USD         1.00       1.00" in captured.out
+        assert (
+            "2025-07-01  Databricks  workspace-test  USD         1.00       1.00  list"
+            in captured.out
+        )
+        assert "TOTAL LIST USD  1.00  1.00" in captured.out
     else:
-        assert "2025-07-01,Databricks,workspace-test,USD,1.00,1.00" in captured.out
+        assert "2025-07-01,Databricks,workspace-test,USD,1.00,1.00,list" in captured.out
     assert captured.err == (
-        "weir: Databricks reports list prices, not billed costs; any budget is on list prices.\n"
-        "weir: USD billed 1.00 is over the budget of 0.50\n"
+        "weir: Databricks amounts are list prices, never billed costs.\n"
+        "weir: USD list prices 1.00 is over the budget of 0.50\n"
     )
+
+
+def test_billed_and_list_totals_stay_separate_and_note_azure_overlap(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    azure_dir = write_export(
+        tmp_path / "azure",
+        "usage.csv",
+        "2025-07-01T00:00:00Z,2025-07-02T00:00:00Z,USD,Microsoft,Azure Databricks,"
+        "workspace-test,5.00,4.00",
+    )
+    databricks_dir = write_databricks_run(tmp_path / "databricks")
+    assert (
+        main(
+            [
+                "report",
+                "--from",
+                "2025-07-01",
+                "--to",
+                "2025-07-02",
+                "--azure-dir",
+                str(azure_dir),
+                "--databricks-dir",
+                str(databricks_dir),
+                "--budget",
+                "USD=0.50",
+            ]
+        )
+        == 3
+    )
+    captured = capsys.readouterr()
+    assert "TOTAL USD  5.00  4.00" in captured.out
+    assert "TOTAL LIST USD  1.00  1.00" in captured.out
+    assert "Azure's bill already holds these Azure Databricks costs." in captured.err
+    assert "weir: USD billed 5.00 is over the budget of 0.50" in captured.err
+    assert "weir: USD list prices 1.00 is over the budget of 0.50" in captured.err
 
 
 def test_report_table_defaults_to_hand_computed_sample_totals(
@@ -272,7 +317,7 @@ def test_report_no_records_reports_on_stderr_and_returns_zero(
         == 0
     )
     captured = capsys.readouterr()
-    assert captured.out == "day,provider,account,currency,billed,effective\n"
+    assert captured.out == "day,provider,account,currency,billed,effective,basis\n"
     assert captured.err == "No costs found from 2025-07-01 to 2025-08-01.\n"
 
 
@@ -406,7 +451,7 @@ def test_report_totals_every_part_of_a_run(
 
     assert report(tmp_path, "csv") == 0
     assert capsys.readouterr().out == (
-        "day,provider,account,currency,billed,effective\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00\n"
+        "day,provider,account,currency,billed,effective,basis\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00,billed\n"
     )
     assert report(tmp_path, "table") == 0
     assert capsys.readouterr().out.endswith("\nTOTAL USD  2.50  2.00\n")

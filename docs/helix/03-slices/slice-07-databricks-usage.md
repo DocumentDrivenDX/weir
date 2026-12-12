@@ -58,18 +58,18 @@ on every row. Do not filter out rows with a nonzero refusal count.
 
 ```sql
 SET TIME ZONE 'UTC';
-DECLARE VARIABLE first_day DATE DEFAULT DATE '2025-07-01';
-DECLARE VARIABLE end_day DATE DEFAULT DATE '2025-08-01'; -- exclusive
+DECLARE OR REPLACE VARIABLE first_day DATE DEFAULT DATE '2025-07-01';
+DECLARE OR REPLACE VARIABLE end_day DATE DEFAULT DATE '2025-08-01'; -- exclusive
 
-WITH usage AS (
+WITH matches AS (
   SELECT
-    u.record_id, u.workspace_id, u.billing_origin_product,
+    u.record_id, u.workspace_id, u.billing_origin_product, u.record_type,
     to_date(u.usage_start_time) AS usage_date,
+    lp.usage_unit, lp.currency_code, lp.pricing.effective_list.default AS list_price,
     u.usage_quantity,
-    COUNT(lp.sku_name) AS price_matches,
-    MAX(lp.currency_code) AS matched_currency,
-    SUM(u.usage_quantity * CAST(lp.pricing.effective_list.default AS DECIMAL(38, 12)))
-      AS row_list_cost
+    COUNT(lp.pricing.effective_list.default) OVER (
+      PARTITION BY u.account_id, u.record_id
+    ) AS price_matches
   FROM system.billing.usage u
   LEFT JOIN system.billing.list_prices lp
     ON u.account_id = lp.account_id
@@ -80,59 +80,78 @@ WITH usage AS (
     AND (lp.price_end_time IS NULL OR u.usage_start_time < lp.price_end_time)
   WHERE u.usage_start_time >= CAST(first_day AS TIMESTAMP)
     AND u.usage_start_time < CAST(end_day AS TIMESTAMP)
-  GROUP BY u.record_id, u.workspace_id, u.billing_origin_product,
-           to_date(u.usage_start_time), u.usage_quantity
+), priced AS (
+  SELECT record_id, workspace_id, billing_origin_product, record_type,
+         usage_date, usage_unit, currency_code, list_price,
+         MAX(price_matches) AS price_matches, SUM(usage_quantity) AS usage_quantity
+  FROM matches
+  GROUP BY record_id, workspace_id, billing_origin_product, record_type,
+           usage_date, usage_unit, currency_code, list_price
 ), grouped AS (
   SELECT
     usage_date,
     workspace_id,
     billing_origin_product AS product,
-    matched_currency AS currency,
-    SUM(row_list_cost) AS list_cost,
+    usage_unit,
+    currency_code AS currency,
+    list_price,
     SUM(usage_quantity) AS usage_quantity,
-    COUNT(*) AS usage_rows,
     SUM(CASE WHEN price_matches = 0 THEN 1 ELSE 0 END) AS unpriced_rows,
     SUM(CASE WHEN price_matches > 1 THEN 1 ELSE 0 END) AS multiple_price_rows
-  FROM usage
-  GROUP BY usage_date, workspace_id, billing_origin_product, matched_currency
-), run_meta AS (
-  SELECT first_day, end_day, current_timestamp() AS run_time_utc
+  FROM priced
+  GROUP BY usage_date, workspace_id, billing_origin_product, usage_unit,
+           currency_code, list_price
+), output_rows AS (
+  SELECT 'DATA' AS row_type, usage_date AS day, workspace_id, product,
+         usage_unit, currency, list_price, usage_quantity, unpriced_rows,
+         multiple_price_rows
+  FROM grouped
+  UNION ALL
+  SELECT 'MARKER', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0
+  WHERE NOT EXISTS (SELECT 1 FROM grouped)
 )
 SELECT
-  COALESCE(date_format(g.usage_date, 'yyyy-MM-dd'), '') AS day,
-  COALESCE(CAST(g.workspace_id AS STRING), '') AS workspace_id,
-  COALESCE(CAST(g.product AS STRING), '') AS product,
-  COALESCE(CAST(g.currency AS STRING), '') AS currency,
-  COALESCE(CAST(g.list_cost AS STRING), '') AS list_cost,
-  COALESCE(CAST(g.usage_quantity AS STRING), '') AS usage_quantity,
-  CAST(g.usage_rows AS STRING) AS usage_rows,
-  CAST(g.unpriced_rows AS STRING) AS unpriced_rows,
-  CAST(g.multiple_price_rows AS STRING) AS multiple_price_rows,
+  CAST(r.row_type AS STRING) AS row_type,
+  COALESCE(date_format(r.day, 'yyyy-MM-dd'), '') AS day,
+  COALESCE(CAST(r.workspace_id AS STRING), '') AS workspace_id,
+  COALESCE(CAST(r.product AS STRING), '') AS product,
+  COALESCE(CAST(r.usage_unit AS STRING), '') AS usage_unit,
+  COALESCE(CAST(r.currency AS STRING), '') AS currency,
+  COALESCE(CAST(r.list_price AS STRING), '') AS list_price,
+  COALESCE(CAST(r.usage_quantity AS STRING), '') AS usage_quantity,
+  CAST(r.unpriced_rows AS STRING) AS unpriced_rows,
+  CAST(r.multiple_price_rows AS STRING) AS multiple_price_rows,
   CAST(COUNT(*) OVER () AS STRING) AS result_rows,
-  date_format(m.first_day, 'yyyy-MM-dd') AS first_day,
-  date_format(m.end_day, 'yyyy-MM-dd') AS end_day,
-  date_format(m.run_time_utc, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'") AS run_time_utc
-FROM grouped g CROSS JOIN run_meta m
-ORDER BY day, workspace_id, product, currency;
+  date_format(first_day, 'yyyy-MM-dd') AS first_day,
+  date_format(end_day, 'yyyy-MM-dd') AS end_day,
+  date_format(current_timestamp(), "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'") AS run_time_utc
+FROM output_rows r
+ORDER BY day, workspace_id, product, usage_unit, currency, list_price;
 ```
 
 ## Saved files and behavior
 
 One run is a folder with exactly one `result.csv`; a directory may hold
-multiple run folders. CSV columns, in order, are `day, workspace_id, product,
-currency, list_cost, usage_quantity, usage_rows, unpriced_rows,
-multiple_price_rows, result_rows, first_day, end_day, run_time_utc`. Decimal
-values are read from CSV text and never converted through float. Markers must
-be equal on every row, `result_rows` must match the saved row count, and a run
-whose exclusive `end_day` is later than the UTC date of `run_time_utc` is
-refused. Empty query results are refused: choose a non-empty date window with
-usage, then save every returned row. Runs with overlapping declared dates are
-refused. Report window is half-open.
+multiple run folders. CSV columns, in order, are `row_type, day, workspace_id,
+product, usage_unit, currency, list_price, usage_quantity, unpriced_rows,
+multiple_price_rows, result_rows, first_day, end_day, run_time_utc`. Price and
+quantity are text, read as `Decimal` and multiplied in Python without float;
+corrections are already combined by summing their signed quantities. Markers
+must match on every row and `result_rows` must match the saved row count. A
+zero-usage window has one `MARKER` row and reports zero. A run is refused unless
+`end_day <= (run_time_utc - 12 hours).date()`, using the documented [typical
+12-hour availability](https://docs.databricks.com/gcp/en/admin/system-tables/billing#record-availability)
+for original usage as a minimum delay. Databricks does not promise corrections
+arrive within that time; rerun older days to capture later corrections.
+Runs with overlapping declared dates are refused. Report window is half-open.
 
-The result columns are aggregates, not FOCUS invoice costs. Weir maps
-`list_cost` to both `BilledCost` and `EffectiveCost` because the model has no
-list-cost field; the report prints a warning that the figures and any budget
-are list prices, not billed amounts. The marker detects a truncated saved
-result when at least one row remains, but cannot identify a wholly missing
-result or an omitted empty day. Operator query execution and saving every
-result row remain assumptions until checked against a real run.
+The result columns are aggregates, not FOCUS invoice costs. The model has no
+list-cost field, so the connector puts `list_price × usage_quantity` in its
+cost fields with `basis=list`; report aggregation keeps those totals separate
+from billed records. The report prints a list-price warning and shows list
+totals separately. A
+single report must not combine folders from two Databricks accounts; the saved
+query result does not identify its account, so Weir cannot enforce this.
+The result selector must have **Limit 1000** deselected so the saved CSV holds
+every row; the row marker detects a truncated result. Operator query execution
+and complete downloads still need confirmation against a real run.

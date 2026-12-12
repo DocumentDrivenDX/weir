@@ -54,8 +54,9 @@ Amounts are printed exactly as summed, never rounded and never as float.
 `--format csv` writes the same rows as CSV with a `day,provider,account,currency,billed,effective`
 header and no total lines.
 
-`--budget CURRENCY=AMOUNT` sets a spending limit on the billed total of one
-currency over the window; repeat it for other currencies, for example:
+`--budget CURRENCY=AMOUNT` sets a spending limit for one currency over the
+window. Billed-cost and list-price totals are each compared with that limit;
+repeat it for other currencies, for example:
 
 ```sh
 uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data --budget USD=15
@@ -64,7 +65,7 @@ uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data --bu
 Each budget is compared after the report is printed; a currency with no costs
 in the report says so on stderr and is not tested. Exit codes: 0 success,
 budget met or none given; 1 the data could not be read; 2 a bad argument; 3 a
-billed total is strictly over its budget.
+billed-cost or list-price total is strictly over its budget.
 
 ## Google Cloud exports
 
@@ -160,19 +161,19 @@ manifest. This has not yet been tried against a real export. Details are in
 
 ## Databricks saved usage results
 
-Run the query and save its complete CSV plus the requested half-open day range
-as described in [slice 7](docs/helix/03-slices/slice-07-databricks-usage.md).
-Use a fresh run directory for each query; Weir refuses any days covered by two
-runs. The report includes a warning: Databricks values are list-price estimates
-and do not represent invoice or billed costs. The query refuses missing or
-multiple price matches through its diagnostic columns.
+Run the query and save its complete CSV as described in
+[slice 7](docs/helix/03-slices/slice-07-databricks-usage.md). Use a fresh run
+directory for each query; Weir refuses any days covered by two runs. The
+report treats Databricks values as list prices, separate from billed costs.
+The query refuses missing or multiple price matches through its diagnostic
+columns and writes a marker row when there is no usage.
 
-`--budget` compares Databricks list prices, so it is a budget on list prices.
+`--budget` compares Databricks list prices separately, so it is a budget on
+list prices.
 
-The result is grouped by UTC usage date, workspace, product and currency. A
-whole missing result, or a result where no rows exist for a requested day,
-cannot be detected without external query-run evidence; compare the saved
-range and query execution in the operator's workflow.
+The result is grouped by UTC usage date, workspace, product, unit, currency
+and unit price. A window with no usage is covered by its marker row. Weir notes
+days in the report window that have no saved run.
 
 ## Anthropic and OpenAI cost reports
 
