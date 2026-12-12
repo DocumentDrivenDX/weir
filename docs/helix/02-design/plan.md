@@ -4,9 +4,13 @@ Status: draft. **(assumption)** marks inferred items. No dates are committed.
 
 ## Current state (verified)
 
-`CostRecord` model with validation, five provider stubs that raise
-`NotImplementedError`, and `weir providers`. 8 tests pass under `make check`.
-No connector, report, budget or dependency exists.
+The Azure connector reads local FOCUS CSV exports (loose files, gzipped or
+plain, plus validated manifest runs selecting the newest run per export and
+period), `weir report` totals them by day, provider, sub-account and currency,
+and overlapping charge days across sources are refused so nothing counts twice.
+`weir providers` lists all five; GCP, Databricks, Anthropic and OpenAI are
+still stubs that raise `NotImplementedError`. 170 tests pass under `make check`;
+no budget support yet.
 
 ## First connector: Azure, from FOCUS CSV exports
 
@@ -34,10 +38,10 @@ documentation as remembered; verify before use.)**
 
 ## Sequence
 
-1. **Slice 1:** FOCUS CSV reader and Azure connector from local files
+1. **Slice 1:** FOCUS CSV reader and Azure connector from local files — **built**
    ([spec](../03-slices/slice-01-azure-focus-csv.md)).
-2. `weir report`: totals by provider, sub-account, day, per currency (R3).
-3. **Slice 3:** overlapping exports and safe re-reads (R6)
+2. `weir report`: totals by provider, sub-account, day, per currency (R3) — **built**.
+3. **Slice 3:** overlapping exports and safe re-reads (R6) — **built**
    ([spec](../03-slices/slice-03-overlapping-exports.md)).
 4. GCP connector reusing `weir.focus` against a CSV export of the FOCUS view.
 5. Blob download for Azure behind an optional extra (R4).
@@ -50,13 +54,12 @@ documentation as remembered; verify before use.)**
 - `AGENTS.md` duplicates `CLAUDE.md` word for word, including the title
   "Claude Code Instructions". Keep one as the source and have the other point
   to it. Not changed here.
-- README says "Status: scaffold"; true today. Update after slice 1.
 
 ## Owner decisions
 
-1. **Where a path to exports comes from.** Recommend an environment variable
-   (`WEIR_AZURE_FOCUS_DIR`) plus a CLI flag, nothing in the repo.
-2. **FOCUS version to support.** Recommend 1.0 column names, tolerate 1.1+
-   extras by ignoring unknown columns.
+1. **Where a path to exports comes from.** Settled: `WEIR_AZURE_FOCUS_DIR`
+   or `--azure-dir`; nothing environment-specific is committed.
+2. **FOCUS version to support.** Settled: 1.0 column names required, unknown
+   columns ignored by `read_focus_csv`.
 3. **erg integration.** Recommend deferring; keep the boundary document as is.
 4. **Python floor.** Weir is 3.11+, erg 3.8+. Recommend leaving as is.
