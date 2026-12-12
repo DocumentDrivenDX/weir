@@ -9,7 +9,7 @@ plain, plus validated manifest runs selecting the newest run per export and
 period), `weir report` totals them by day, provider, sub-account and currency,
 and overlapping charge days across sources are refused so nothing counts twice.
 The GCP connector reads CSV exports of the BigQuery FOCUS view and checks each
-export is complete. `weir providers` lists all five; Databricks, Anthropic and
+export run against the manifest its query writes. `weir providers` lists all five; Databricks, Anthropic and
 OpenAI are still stubs that raise `NotImplementedError`. Tests pass under
 `make check`;
 no budget support yet.

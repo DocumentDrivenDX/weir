@@ -32,97 +32,147 @@ new dependency.
   snapshot.
 - **Files:** one export file holds at most
   [1 GB of table data](https://docs.cloud.google.com/bigquery/docs/exporting-data).
-  Above that the URI needs a `*`, replaced by a 12-digit number from
-  `000000000000`. The number of files is not fixed, and no manifest is written.
-  A [failed job can leave finished files behind](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/other-statements),
-  and users report
+  [`EXPORT DATA`](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/export-statements)
+  needs a `*` in the URI even for small results, replaced by a 12-digit number
+  from `000000000000`, and writes a header in each file. The number of files is
+  not fixed and no manifest is written. A failed job can leave finished files
+  behind; without `overwrite` a non-empty destination is refused, and with it
+  extra old files can stay. Users report
   [header-only files](https://discuss.google.dev/t/export-data-intermittently-writes-one-header-only-csv-per-parallel-input/402142).
 
-**Not documented** (needs a real export to confirm): how CSV export writes a
-TIMESTAMP, a NULL and a NUMERIC. The reader assumes `2025-07-01 00:00:00 UTC`
-(it also takes ISO 8601 with `Z` or an offset), an empty field for NULL, and a
-plain or scientific decimal number. A time without a zone is refused.
+**Not documented** (needs a real export to confirm): the CSV spelling of a
+TIMESTAMP, a NULL and a NUMERIC. The query therefore does not rely on it: it
+writes every column as text, times as UTC with
+[`FORMAT_TIMESTAMP`](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions),
+numbers with
+[`CAST(... AS STRING)`](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/conversion_functions)
+and NULL as blank.
 
 ## The export to run
 
-Without a manifest, names cannot show that the last file of a set is missing.
-So every file must say which export it came from and how many rows that export
-has. The user's query adds two columns, **last**:
-
 ```sql
-DECLARE export_id STRING DEFAULT GENERATE_UUID();
+DECLARE account STRING DEFAULT 'BILLING_ACCOUNT_ID';
+DECLARE first_day DATE DEFAULT DATE '2025-07-01';
+DECLARE end_day DATE DEFAULT DATE '2025-08-01';  -- not exported
+
+ASSERT NOT EXISTS (
+  SELECT 1 FROM `PROJECT.DATASET.gcp_billing_export_focus_BILLING_ACCOUNT_ID`
+  WHERE ChargePeriodStart IS NULL
+) AS 'rows without ChargePeriodStart would be left out';
 
 CREATE TEMP TABLE weir_rows AS
 SELECT
-  BillingAccountId, ProviderName, ServiceName, ChargePeriodStart,
-  ChargePeriodEnd, BilledCost, EffectiveCost, BillingCurrency, SubAccountId,
-  ResourceId
+  IFNULL(BillingAccountId, '') AS BillingAccountId,
+  IFNULL(ProviderName, '') AS ProviderName,
+  IFNULL(ServiceName, '') AS ServiceName,
+  IFNULL(FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E6SZ', ChargePeriodStart, 'UTC'), '')
+    AS ChargePeriodStart,
+  IFNULL(FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E6SZ', ChargePeriodEnd, 'UTC'), '')
+    AS ChargePeriodEnd,
+  IFNULL(CAST(BilledCost AS STRING), '') AS BilledCost,
+  IFNULL(CAST(EffectiveCost AS STRING), '') AS EffectiveCost,
+  IFNULL(BillingCurrency, '') AS BillingCurrency,
+  IFNULL(SubAccountId, '') AS SubAccountId,
+  IFNULL(ResourceId, '') AS ResourceId
 FROM `PROJECT.DATASET.gcp_billing_export_focus_BILLING_ACCOUNT_ID`
-WHERE ChargePeriodStart >= TIMESTAMP '2025-07-01'
-  AND ChargePeriodStart < TIMESTAMP '2025-08-01';
+WHERE ChargePeriodStart >= TIMESTAMP(first_day)
+  AND ChargePeriodStart < TIMESTAMP(end_day);
 
 EXPORT DATA OPTIONS (
-  uri = 'gs://BUCKET/weir/2025-07/export-*.csv',
+  uri = 'gs://BUCKET/weir/RUN/data-*.csv',
   format = 'CSV',
   header = true
 ) AS
-SELECT *,
-  (SELECT COUNT(*) FROM weir_rows) AS x_WeirRowCount,
-  export_id AS x_WeirExportId
+SELECT * FROM weir_rows;
+
+EXPORT DATA OPTIONS (
+  uri = 'gs://BUCKET/weir/RUN/manifest-*.json',
+  format = 'JSON'
+) AS
+SELECT
+  account AS billing_account_id,
+  CAST(first_day AS STRING) AS first_day,
+  CAST(end_day AS STRING) AS end_day,
+  CAST(COUNT(*) AS STRING) AS row_count,
+  CAST(IFNULL(SUM(CAST(CAST(CONCAT('0x', SUBSTR(TO_HEX(SHA256(ARRAY_TO_STRING([
+    BillingAccountId, ProviderName, ServiceName, ChargePeriodStart,
+    ChargePeriodEnd, BilledCost, EffectiveCost, BillingCurrency, SubAccountId,
+    ResourceId
+  ], '\x1F'))), 1, 15)) AS INT64) AS NUMERIC)), 0) AS STRING) AS checksum
 FROM weir_rows;
 ```
 
-The temporary table makes the count and the rows one snapshot. Download all the
-files into one local folder.
+The temporary table is one snapshot for the data and the manifest
+([multi-statement queries](https://docs.cloud.google.com/bigquery/docs/multi-statement-queries)).
+`ASSERT` stops the script if a row has no start time, because the day filter
+would leave it out.
+
+Each run goes into a fresh folder; download it after the job succeeds.
+
+## The manifest
+
+One JSON line in `manifest-*.json`, taken from the same rows as the data:
+`billing_account_id`, `first_day`, `end_day` (not included), `row_count` and
+`checksum`, all text.
+
+BigQuery SQL cannot report which files `EXPORT DATA` wrote or their checksums;
+that would take a second tool after the export. So the checksum is over the
+**rows**: for each row, the ten columns joined by the byte `0x1F`, SHA-256, the
+first 15 hex digits as a number; the checksum is the sum over all rows. Order,
+file names, file split, gzip and line endings do not change it. A lost part
+changes the count. A part replaced by a copy of another, or an edited value,
+changes the checksum.
+
+It cannot catch: a whole run folder that is absent; parts exchanged between two
+places that leave the same rows; deliberate edits of data and manifest
+together; wrong days or account typed into the manifest that still contain
+every row; or an export that is wrong in the same way in data and manifest.
 
 ## Behaviour
 
-Files:
-- Every `*.csv` and `*.csv.gz` file directly in the folder is read, whatever its
-  name. A CSV in a folder below, or a symbolic link anywhere below, is an error.
-  A folder with no CSV file is an error.
-- Files belong to one export when their rows carry the same `x_WeirExportId`,
-  not because of their names.
-- A header is required with the columns above (`ResourceId` and `SubAccountId`
-  may be left out; `BillingAccountId` may not). `x_WeirRowCount` and
-  `x_WeirExportId` must be the last two, so that a file cut off inside its last
-  line cannot keep a complete count. A row with more or fewer fields than the
-  header is an error.
+Folders:
+- The given folder is a run folder or holds run folders at any depth. A run
+  folder is one with `manifest*.json` in it.
+- Its data files are the `*.csv` and `*.csv.gz` files directly in it, under any
+  name. A CSV in a folder without a manifest, or any symbolic link, is an
+  error. So is finding no run.
+- Manifest files must hold exactly one line between them (empty extras are
+  allowed). A folder reused for a second run is refused.
+
+A data file has exactly the ten columns above, in any order; `SubAccountId`
+must be there even when every value is blank.
 
 | Case | Result |
 |---|---|
-| A file of a set is missing, first, middle or last; or a file is cut short | the export's rows do not add up to `x_WeirRowCount`: error |
-| The same data file twice (a second copy, or plain beside gzipped) | identical contents: error |
-| A file of the set copied and edited | too many rows for the export: error, unless the same number of rows is also missing |
-| Two exports cover the same days for the same billing account and project | error naming both files; keep one |
-| Two exports cover different days, projects or billing accounts | added |
-| Header-only file beside files with rows that differ only in the 12-digit number | ignored |
-| Header-only file with no such sibling | error: its data files may be missing |
-| Files without the two columns | error: export again with the query above |
+| A part is missing, or a file is there twice | row count differs: error |
+| A part is replaced by another of the same size, or changed | checksum differs: error |
+| Two parts that hold the same rows, both real | added |
+| Header-only files beside data | accepted |
+| An export with no rows (manifest says 0) | accepted |
+| Two runs of one billing account with overlapping days | error before any file is read; keep one |
+| Runs of adjacent days or of different billing accounts | added |
+| A row outside the manifest's days, or of another billing account | error |
 
-- **Overlap** uses the key Azure uses plus the billing account:
-  `(BillingAccountId, ProviderName, SubAccountId, UTC start day)`. Tax and
-  adjustment rows have no project; the billing account keeps two accounts'
-  rows apart. Rows of one export never conflict with each other.
-- A newer export of the same days (late rows, corrections) **replaces** the
-  older one; the user removes the old files. Weir does not merge or choose.
-- **Not detected:** an export whose files are all missing. Weir cannot know it
-  was ever run.
+- **Overlap** is by billing account and the manifest's days, whatever rows were
+  found. A newer run replaces an older one; Weir does not merge or choose.
 - Amounts are exact `Decimal` and currencies are never added together. Rows are
   bucketed by usage start day, not invoice month, so a total need not equal an
   invoice.
-- Files are streams; memory holds overlap keys, one count per export and one
-  digest per file, never rows. Each file is read twice (digest, then rows).
+- Files are streams; the reader holds one count and one checksum per run, never
+  rows. The report's totals grow with the number of report lines.
+- A reseller's table may hold several billing accounts. Add
+  `AND BillingAccountId = account` to the `WHERE` and run once for each.
 
 Both providers: `report` reads each one that has a flag or environment variable
-and adds nothing together across currencies. If a provider name comes out of
-both folders (the same files given twice), it fails.
+and adds nothing together across currencies. The same folder for both
+(compared after resolving links) fails at the start, and so does a provider
+name that comes out of both folders.
 
 ## Files
 
 | File | Change |
 |---|---|
-| `src/weir/focus.py` | accept a trailing ` UTC`; `read_focus_rows` also gives the raw row |
+| `src/weir/focus.py` | `read_focus_rows` also gives the raw row |
 | `src/weir/providers/exports.py` | new: file handling shared by Azure and Google |
 | `src/weir/providers/azure.py` | use it; behaviour unchanged |
 | `src/weir/providers/gcp.py` | the connector |

@@ -6,7 +6,7 @@ import json
 import os
 import re
 from collections.abc import Iterable, Iterator
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
@@ -19,7 +19,6 @@ from weir.providers.exports import (
     reason,
     relative,
     sorted_exports,
-    start_day_key,
 )
 
 ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
@@ -391,6 +390,12 @@ def _unlisted_note(paths: list[Path], root: Path) -> str:
     return f"azure: ignored {len(paths)} CSV files not listed by a manifest, the first {first}"
 
 
+def _record_day_key(record: CostRecord) -> tuple[str, str | None, date]:
+    """What two sources may not both report: provider, sub-account and start day."""
+    day = record.charge_period_start.astimezone(UTC).date()
+    return record.provider_name, record.sub_account_id, day
+
+
 def _iter_run_records(
     parts: list[tuple[Path, int]], root: Path
 ) -> Iterator[tuple[Path, CostRecord]]:
@@ -445,7 +450,7 @@ def _iter_sources(
     owners: dict[tuple[str, str | None, date], tuple[int, Path]] = {}
     for source, records in enumerate(sources):
         for path, record in records:
-            key = start_day_key(record)
+            key = _record_day_key(record)
             owner, first_path = owners.setdefault(key, (source, path))
             if owner != source:
                 provider, sub_account, day = key

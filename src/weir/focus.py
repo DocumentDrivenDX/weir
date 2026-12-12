@@ -102,9 +102,7 @@ def _nullable(value: str) -> str | None:
 
 
 def _timestamp(value: str) -> datetime:
-    # BigQuery writes UTC times as ``2025-07-01 00:00:00 UTC``.
-    text = f"{value.removesuffix(' UTC')}+00:00" if value.endswith(" UTC") else value
-    parsed = datetime.fromisoformat(text)
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"timestamp {value!r} must carry a UTC offset or 'Z'")
     try:

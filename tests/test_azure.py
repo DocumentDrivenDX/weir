@@ -29,9 +29,9 @@ from weir.providers.azure import (
     _parse_submitted_time,
     _part_path,
     _read_manifest,
+    _record_day_key,
     _select_latest_runs,
 )
-from weir.providers.exports import start_day_key
 
 SAMPLE = Path(__file__).parent / "data" / "azure_focus_sample.csv"
 
@@ -554,7 +554,7 @@ def test_record_day_key_uses_the_utc_start_day(tmp_path: Path) -> None:
 
     record = next(_iter_part_records(path, 1, root=tmp_path))
 
-    assert start_day_key(record) == ("Microsoft", None, date(2025, 7, 1))
+    assert _record_day_key(record) == ("Microsoft", None, date(2025, 7, 1))
 
 
 @pytest.mark.parametrize(("sub", "shown"), [("synthetic-subscription-1", None), ("", "-")])

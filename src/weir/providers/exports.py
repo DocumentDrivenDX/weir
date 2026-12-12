@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import gzip
 import zlib
-from datetime import UTC, date
 from pathlib import Path
 from typing import TextIO
-
-from weir.model import CostRecord
 
 READ_ERRORS = (OSError, ValueError, EOFError, zlib.error)
 """What reading a damaged or unreadable export file can raise."""
@@ -42,9 +39,3 @@ def reason(exc: Exception) -> str:
     if isinstance(exc, OSError) and exc.strerror:
         return exc.strerror
     return str(exc)
-
-
-def start_day_key(record: CostRecord) -> tuple[str, str | None, date]:
-    """What two sources may not both report: provider, sub-account and start day."""
-    day = record.charge_period_start.astimezone(UTC).date()
-    return record.provider_name, record.sub_account_id, day

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tracemalloc
 from pathlib import Path
@@ -6,6 +7,7 @@ import pytest
 
 from weir.cli import main
 from weir.providers import registry
+from weir.providers.gcp import COLUMNS
 
 SAMPLE_DIR = Path(__file__).parent / "data"
 
@@ -436,14 +438,33 @@ def test_report_that_fails_gives_only_the_error(
 
 
 def write_gcp_export(directory: Path, provider: str = "Google Cloud") -> Path:
+    """A synthetic Google run folder with one row."""
+    values = (
+        "billing-a",
+        provider,
+        "svc",
+        "2025-07-01T00:00:00.000000Z",
+        "2025-07-01T01:00:00.000000Z",
+        "0.000000001",
+        "0.000000001",
+        "USD",
+        "project-a",
+        "",
+    )
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "export-000000000000.csv").write_text(
-        "BillingAccountId,ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
-        "BilledCost,EffectiveCost,BillingCurrency,SubAccountId,"
-        "x_WeirRowCount,x_WeirExportId\n"
-        f"billing-a,{provider},svc,2025-07-01 00:00:00 UTC,2025-07-01 01:00:00 UTC,"
-        "0.000000001,0.000000001,USD,project-a,1,export-a\n",
-        encoding="utf-8",
+    (directory / "data-000000000000.csv").write_text(
+        ",".join(COLUMNS) + "\n" + ",".join(values) + "\n", encoding="utf-8"
+    )
+    checksum = int(hashlib.sha256("\x1f".join(values).encode()).hexdigest()[:15], 16)
+    manifest = {
+        "billing_account_id": "billing-a",
+        "first_day": "2025-07-01",
+        "end_day": "2025-08-01",
+        "row_count": "1",
+        "checksum": str(checksum),
+    }
+    (directory / "manifest-000000000000.json").write_text(
+        json.dumps(manifest) + "\n", encoding="utf-8"
     )
     return directory
 
@@ -484,12 +505,30 @@ def test_report_reads_gcp_alone_from_the_environment(
     assert "Google Cloud" in capsys.readouterr().out
 
 
-def test_report_one_folder_for_both_providers_counts_nothing(
+@pytest.mark.parametrize("window", [("2025-07-01", "2025-08-01"), ("2024-01-01", "2024-02-01")])
+def test_report_refuses_one_folder_for_both_providers_at_the_start(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, window: tuple[str, str]
+) -> None:
+    directory = write_gcp_export(tmp_path / "exports")
+    (tmp_path / "alias").symlink_to(directory)
+    args = ["report", "--from", window[0], "--to", window[1]]
+
+    assert main([*args, "--azure-dir", str(directory), "--gcp-dir", str(tmp_path / "alias")]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: the Azure and Google Cloud folders are the same; give each its own\n"
+    )
+
+
+def test_report_one_provider_in_both_folders_counts_nothing(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    directory = write_gcp_export(tmp_path)
+    azure_dir = write_gcp_export(tmp_path / "a")
+    (azure_dir / "manifest-000000000000.json").unlink()
+    gcp_dir = write_gcp_export(tmp_path / "g")
 
-    assert report_both(directory, directory) == 1
+    assert report_both(azure_dir, gcp_dir) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
@@ -508,4 +547,7 @@ def test_report_gcp_failure_hides_the_azure_figures(
     assert report_both(azure_dir, empty) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "weir: gcp: no *.csv or *.csv.gz file in the export folder\n"
+    assert (
+        captured.err
+        == "weir: gcp: no export run (a folder with a manifest*.json) in the export folder\n"
+    )

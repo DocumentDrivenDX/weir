@@ -100,12 +100,3 @@ def test_quoted_fields_may_span_lines_and_hold_quotes() -> None:
     records = _read(_NOTED + _NOTED_ROW + '"two\nlines, ""quoted"""\n')
 
     assert len(records) == 1
-
-
-def test_reads_bigquery_utc_times() -> None:
-    records = _read(
-        _NOTED + "Google Cloud,svc,2025-07-01 23:00:00 UTC,2025-07-02 00:00:00.5 UTC,1,1,USD,\n"
-    )
-
-    assert records[0].charge_period_start.isoformat() == "2025-07-01T23:00:00+00:00"
-    assert records[0].charge_period_end.microsecond == 500_000
