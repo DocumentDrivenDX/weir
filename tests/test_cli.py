@@ -1,3 +1,5 @@
+import json
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -226,7 +228,9 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     )
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "weir: missing required column 'ProviderName'\n"
+    assert captured.err == (
+        "weir: azure: cannot read file 'z-bad.csv': missing required column 'ProviderName'\n"
+    )
 
     # OSError: the directory does not exist.
     assert (
@@ -247,3 +251,176 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     assert captured.out == ""
     assert captured.err.startswith("weir: ")
     assert captured.err.count("\n") == 1
+
+
+def write_run(run_dir: Path, *parts: tuple[str, ...]) -> None:
+    """A synthetic Azure run folder; each part holds the given rows."""
+    for index, rows in enumerate(parts):
+        write_export(run_dir, f"part{index}.csv", *rows)
+    manifest = {
+        "blobCount": len(parts),
+        "dataRowCount": sum(len(rows) for rows in parts),
+        "exportConfig": {"resourceId": "/synthetic/exports/one"},
+        "runInfo": {
+            "submittedTime": "2025-08-02T00:00:00.0000000Z",
+            "runId": "synthetic-run",
+            "startDate": "2025-07-01T00:00:00",
+            "endDate": "2025-07-31T00:00:00Z",
+        },
+        "blobs": [
+            {"blobName": f"folder/sample/part{index}.csv", "dataRowCount": len(rows)}
+            for index, rows in enumerate(parts)
+        ],
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def report(directory: Path, output: str) -> int:
+    return main(
+        [
+            "report",
+            "--from",
+            "2025-07-01",
+            "--to",
+            "2025-08-01",
+            "--azure-dir",
+            str(directory),
+            "--format",
+            output,
+        ]
+    )
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_report_bad_later_part_prints_no_figures(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    run = tmp_path / "period" / "run"
+    row = july_row("sub-a", "1.00", "1.00")
+    write_run(run, (row,), (row,))
+    # The second part loses its only row after the manifest was written.
+    write_export(run, "part1.csv")
+
+    assert report(tmp_path, output) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: azure: part 'period/run/part1.csv' has 0 data rows; manifest declares 1\n"
+    )
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_report_overlap_prints_no_figures(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    write_export(tmp_path, "a.csv", july_row("sub-a", "1.00", "1.00"))
+    write_export(tmp_path, "b.csv", july_row("sub-a", "1.00", "1.00"))
+
+    assert report(tmp_path, output) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: azure: overlapping charge days in 'a.csv' and 'b.csv' "
+        "for Microsoft / sub-a on 2025-07-01\n"
+    )
+
+
+def test_report_totals_every_part_of_a_run(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    row = july_row("sub-a", "1.25", "1.00")
+    write_run(tmp_path / "period" / "run", (row,), (row,))
+
+    assert report(tmp_path, "csv") == 0
+    assert capsys.readouterr().out == (
+        "day,provider,account,currency,billed,effective\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00\n"
+    )
+    assert report(tmp_path, "table") == 0
+    assert capsys.readouterr().out.endswith("\nTOTAL USD  2.50  2.00\n")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "reason"),
+    [
+        (
+            "0001-01-01T00:00:00+01:00",
+            "0001-01-02T00:00:00Z",
+            "timestamp '0001-01-01T00:00:00+01:00' is outside the supported range",
+        ),
+        (
+            "9999-12-31T00:00:00Z",
+            "9999-12-31T23:00:00-01:00",
+            "timestamp '9999-12-31T23:00:00-01:00' is outside the supported range",
+        ),
+        ("2025-07-99T00:00:00Z", "2025-07-02T00:00:00Z", "day is out of range for month"),
+    ],
+)
+def test_report_bad_time_in_a_loose_file_names_the_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, start: str, end: str, reason: str
+) -> None:
+    write_export(tmp_path, "odd.csv", f"{start},{end},USD,Microsoft,svc,sub-a,1.00,1.00")
+
+    assert report(tmp_path, "csv") == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"weir: azure: cannot read file 'odd.csv': line 2: {reason}\n"
+
+
+def test_report_memory_does_not_grow_with_the_rows(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def peak(rows: int) -> int:
+        directory = write_export(
+            tmp_path / str(rows), "export.csv", *[july_row("sub-a", "1.00", "1.00")] * rows
+        )
+        tracemalloc.start()
+        try:
+            assert report(directory, "csv") == 0
+            return tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+    peak(10)  # first-use imports and caches
+    small, large = peak(1_000), peak(20_000)
+
+    capsys.readouterr()
+    assert large - small < 500_000
+
+
+def test_report_says_when_a_run_holds_unlisted_csvs(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    run = tmp_path / "period" / "run"
+    row = july_row("sub-a", "1.00", "1.00")
+    write_run(run, (row,))
+
+    assert report(tmp_path, "csv") == 0
+    clean = capsys.readouterr()
+    assert clean.err == ""
+
+    write_export(run, "extra.csv", row)
+    assert report(tmp_path, "csv") == 0
+    captured = capsys.readouterr()
+    assert captured.out == clean.out
+    assert captured.err == (
+        "weir: azure: ignored 1 CSV file not listed by a manifest: 'period/run/extra.csv'\n"
+    )
+
+    write_export(run / "nested", "export.csv.gz")
+    assert report(tmp_path, "table") == 0
+    assert capsys.readouterr().err == (
+        "weir: azure: ignored 2 CSV files not listed by a manifest, "
+        "the first 'period/run/extra.csv'\n"
+    )
+
+
+def test_report_that_fails_gives_only_the_error(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    run = tmp_path / "period" / "run"
+    write_run(run, (july_row("sub-a", "1.00", "1.00"),))
+    write_export(run, "extra.csv")
+    write_export(run, "part0.csv")
+
+    assert report(tmp_path, "csv") == 1
+    assert capsys.readouterr().err.count("\n") == 1

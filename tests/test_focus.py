@@ -71,3 +71,32 @@ def test_reads_sample() -> None:
 def test_rejects_bad_input(csv_text: str, expected: str) -> None:
     with pytest.raises(ValueError, match=expected):
         _read(csv_text)
+
+
+_NOTED = (
+    "ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
+    "BilledCost,EffectiveCost,BillingCurrency,Note\n"
+)
+_NOTED_ROW = "Microsoft,VMs,2025-07-01T00:00:00Z,2025-07-02T00:00:00Z,1.00,1.00,USD,"
+
+
+@pytest.mark.parametrize(
+    "csv_text",
+    [
+        # Cut short inside a column Weir does not use, on the last line.
+        _NOTED + _NOTED_ROW + '"cut',
+        _NOTED + _NOTED_ROW + '"cut\n',
+        # The open quote swallows the row after it.
+        _NOTED + _NOTED_ROW + '"cut\n' + _NOTED_ROW + "kept\n",
+        'ProviderName,"ServiceName',
+    ],
+)
+def test_rejects_a_file_that_ends_inside_a_quote(csv_text: str) -> None:
+    with pytest.raises(ValueError, match=r"^line \d+: unexpected end of data$"):
+        _read(csv_text)
+
+
+def test_quoted_fields_may_span_lines_and_hold_quotes() -> None:
+    records = _read(_NOTED + _NOTED_ROW + '"two\nlines, ""quoted"""\n')
+
+    assert len(records) == 1

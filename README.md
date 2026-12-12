@@ -15,7 +15,7 @@ CSV reader are implemented; the other connectors remain stubs.
 
 | CLI name | Reads |
 |---|---|
-| `azure` | Local Cost Management FOCUS CSV exports (`*.csv` and `*.csv.gz`) |
+| `azure` | Local Cost Management FOCUS exports. Reads loose `*.csv` and `*.csv.gz` files at the input root and manifest-listed parts from the latest submitted run per export resource ID and period folder name. Validates selected part counts and rejects overlapping UTC charge start days for the same provider and sub-account across runs and loose files. |
 | `gcp` | Cloud Billing export to BigQuery (FOCUS view) |
 | `databricks` | `system.billing.usage` joined to `system.billing.list_prices` |
 | `anthropic` | Admin API usage and cost reports |
