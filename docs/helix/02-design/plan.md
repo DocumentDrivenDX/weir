@@ -51,8 +51,8 @@ documentation as remembered; verify before use.)**
 5. Blob download for Azure behind an optional extra (R4).
 6. Anthropic cost report connector from recorded JSON responses (R8) —
    **built**, not yet tried on a real response
-   ([spec](../03-slices/slice-06-llm-cost-reports.md)). The endpoint is now
-   legacy; moving to Anthropic's analytics cost endpoint is open.
+   ([spec](../03-slices/slice-06-llm-cost-reports.md)). It reads the analytics
+   cost report, and the legacy one for older days.
 7. OpenAI costs connector from recorded JSON responses (R8) — **built**, not
    yet tried on a real response (same spec).
 8. Budgets with exit code (R7); Databricks from recorded query results (R9).

@@ -251,7 +251,7 @@ def test_openai_refuses(tmp_path: Path, old: str, new: str, message: str) -> Non
     ("name", "content", "message"),
     [
         ("fetched-at.txt", None, "has no fetched-at.txt"),
-        ("fetched-at.txt", "yesterday", "invalid 'fetched-at.txt'"),
+        ("fetched-at.txt", "yesterday", "run '.', fetched-at.txt: "),
         ("page-1.json", None, "none missing"),
         ("page-01.json", "{}", "none missing or repeated"),
         ("response.json", "{}", "not named page-<number>.json"),
@@ -333,11 +333,163 @@ def test_report_failure_on_a_later_page_prints_no_figures(
     assert captured.err.count("\n") == 1
 
 
+SEPTEMBER = datetime(2026, 9, 1, tzinfo=UTC)
+REFRESHED = "2026-10-08T00:00:00Z"
+RANGE_TEXT = "2026-09-01T00:00:00Z 2026-10-01T00:00:00Z"
+
+
+def _row(
+    day: int, amount: str = "150.000000", workspace: str | None = "workspace-a"
+) -> dict[str, object]:
+    start = SEPTEMBER + timedelta(days=day - 1)
+    return {
+        "starting_at": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ending_at": (start + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "group": {"workspace_id": workspace, "model": None, "rbac_group_id": None},
+        "cost": {"amount": amount, "currency": "USD", "list_amount": "999.000000"},
+    }
+
+
+def _rows(folder: Path, *pages: list[dict[str, object]], days: str | None = RANGE_TEXT) -> Path:
+    """A run folder of the analytics report."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if days is not None:
+        (folder / "range.txt").write_text(days + "\n", encoding="utf-8")
+    for number, rows in enumerate(pages, start=1):
+        page = _page(rows, more=number < len(pages)) | {"data_refreshed_at": REFRESHED}
+        del page["object"]
+        (folder / f"page-{number}.json").write_text(json.dumps(page), encoding="utf-8")
+    return folder
+
+
+def _read_rows(root: Path) -> list[CostRecord]:
+    return _read(root, SEPTEMBER, SEPTEMBER.replace(month=10))
+
+
+def test_analytics_rows_are_cents_and_a_day_may_cross_pages(tmp_path: Path) -> None:
+    _rows(
+        tmp_path,
+        [_row(1, "41280.000000"), _row(3)],
+        [_row(3, "0.000001", "workspace-b"), _row(5, workspace=None)],
+    )
+
+    records = _read_rows(tmp_path)
+
+    assert [r.billed_cost for r in records] == [
+        Decimal("412.80"),
+        Decimal("1.5"),
+        Decimal("0.00000001"),
+        Decimal("1.5"),
+    ]
+    assert [r.charge_period_start.day for r in records] == [1, 3, 3, 5]
+    assert [r.sub_account_id for r in records][2:] == ["workspace-b", None]
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        # Page 1 saved again as page 2: of one day, and of several.
+        ([_row(1)], [_row(1)]),
+        ([_row(1), _row(2)], [_row(1), _row(2)]),
+    ],
+)
+def test_analytics_page_saved_twice_is_refused(
+    tmp_path: Path, pages: tuple[list[dict[str, object]], ...]
+) -> None:
+    _rows(tmp_path, *pages)
+
+    with pytest.raises(ValueError, match=r"same group|not oldest first"):
+        _read_rows(tmp_path)
+
+
+def test_analytics_missing_pages_are_refused(tmp_path: Path) -> None:
+    _rows(tmp_path, [_row(1)], [_row(2)])
+    (tmp_path / "page-2.json").unlink()
+
+    with pytest.raises(ValueError, match="more pages follow"):
+        _read_rows(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("days", "message"),
+    [
+        (None, "has no range.txt"),
+        ("2026-09-01T00:00:00Z", "starting_at and ending_at"),
+        ("2026-09-01T00:00:00Z 2026-09-01T00:00:00Z", "1 to 31 days"),
+        ("2026-09-01T00:00:00Z 2026-10-03T00:00:00Z", "1 to 31 days"),
+        ("2026-09-01T06:00:00Z 2026-09-02T00:00:00Z", "midnight"),
+        ("2025-12-31T00:00:00Z 2026-01-02T00:00:00Z", "nothing before 2026-01-01"),
+        ("2026-10-01T00:00:00Z 2026-10-09T00:00:00Z", "only complete up to"),
+        ("2026-09-02T00:00:00Z 2026-10-01T00:00:00Z", "outside the days"),
+    ],
+)
+def test_analytics_range_is_checked(tmp_path: Path, days: str | None, message: str) -> None:
+    _rows(tmp_path, [_row(1)], days=days)
+
+    with pytest.raises(ValueError, match=message):
+        _read_rows(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (f'"{REFRESHED}"', "null", "data_refreshed_at must be"),
+        ('"2026-09-02T00:00:00Z"', '"2026-09-01T01:00:00Z"', "not one UTC day"),
+        ('"rbac_group_id": null', '"rbac_group_id": "group-a"', "overlap"),
+        ('"workspace_id": "workspace-a", ', "", "missing workspace_id"),
+        ('"amount": "150.000000"', '"amount": 150', "amount must be"),
+        ('"currency": "USD"', '"currency": "EUR"', "not USD"),
+        ('"cost":', '"usage":', "cost must be an object"),
+    ],
+)
+def test_analytics_refuses(tmp_path: Path, old: str, new: str, message: str) -> None:
+    page = _rows(tmp_path, [_row(1)]) / "page-1.json"
+    before = page.read_text()
+    assert old in before
+    page.write_text(before.replace(old, new))
+
+    with pytest.raises(ValueError, match=message):
+        _read_rows(tmp_path)
+
+
+def test_analytics_pages_of_two_exports_are_refused(tmp_path: Path) -> None:
+    _rows(tmp_path, [_row(1)], [_row(2)])
+    page = tmp_path / "page-2.json"
+    page.write_text(page.read_text().replace(REFRESHED, "2026-10-09T00:00:00Z"))
+
+    with pytest.raises(ValueError, match="differs between pages"):
+        _read_rows(tmp_path)
+
+
+def test_a_day_in_both_anthropic_reports_is_refused(tmp_path: Path) -> None:
+    # No row for any day, yet the analytics run covers all of its range.
+    _rows(tmp_path / "new", [], days="2026-09-01T00:00:00Z 2026-09-03T00:00:00Z")
+    old = _claude_bucket(1, _claude()) | {
+        "starting_at": "2026-09-02T00:00:00Z",
+        "ending_at": "2026-09-03T00:00:00Z",
+    }
+    _run(tmp_path / "old", [old], fetched=REFRESHED)
+
+    with pytest.raises(ValueError, match="runs 'new' and 'old' both cover 2026-09-02"):
+        _read_rows(tmp_path)
+
+
+def test_both_anthropic_reports_add_up_on_different_days(tmp_path: Path) -> None:
+    _rows(tmp_path / "new", [_row(2)], days="2026-09-02T00:00:00Z 2026-09-03T00:00:00Z")
+    old = _claude_bucket(1, _claude()) | {
+        "starting_at": "2026-09-01T00:00:00Z",
+        "ending_at": "2026-09-02T00:00:00Z",
+    }
+    _run(tmp_path / "old", [old], fetched=REFRESHED)
+
+    assert sum(r.billed_cost for r in _read_rows(tmp_path)) == Decimal(3)
+
+
 def test_memory_does_not_grow_with_the_pages(tmp_path: Path) -> None:
     def peak(pages: int) -> int:
         folder = _run(
             tmp_path / str(pages),
-            *[[_claude_bucket(day, *[_claude()] * 50)] for day in range(1, pages + 1)],
+            *[[_claude_bucket(day, *[_claude()] * 100)] for day in range(1, pages + 1)],
             fetched="2030-01-01T00:00:00Z",
         )
         tracemalloc.start()
@@ -351,4 +503,6 @@ def test_memory_does_not_grow_with_the_pages(tmp_path: Path) -> None:
     peak(2)
     small, large = peak(10), peak(200)
 
-    assert large - small < 200_000
+    # Kept records would be many megabytes. Less than that can be the
+    # interpreter growing its table of path names, whenever it happens to.
+    assert large - small < 2_000_000

@@ -19,7 +19,7 @@ implemented; Databricks remains a stub.
 | `azure` | Local Cost Management FOCUS exports. Reads loose `*.csv` and `*.csv.gz` files at the input root and manifest-listed parts from the latest submitted run per export resource ID and period folder name. Validates selected part counts and rejects overlapping UTC charge start days for the same provider and sub-account across runs and loose files. |
 | `gcp` | Local CSV exports of the Cloud Billing FOCUS view in BigQuery, made with the [query below](#google-cloud-exports). Checks each export run against its manifest and rejects runs of one billing account whose exported days overlap. |
 | `databricks` | `system.billing.usage` joined to `system.billing.list_prices` |
-| `anthropic` | Saved responses of the Admin API [cost report](#anthropic-and-openai-cost-reports). Refuses missing pages, unfinished days and two reports covering one day. |
+| `anthropic` | Saved responses of the analytics [cost report](#anthropic-and-openai-cost-reports), and of the legacy one for older dates. Refuses missing pages, unfinished days and two reports covering one day. |
 | `openai` | Saved responses of the organization [Costs API](#anthropic-and-openai-cost-reports), with the same checks. |
 
 `weir providers` prints this list. Each reader takes a local folder:
@@ -147,28 +147,38 @@ manifest. This has not yet been tried against a real export. Details are in
 
 ## Anthropic and OpenAI cost reports
 
-Save each report into a new folder, with the time you asked for it, using your
-own admin key. Both scripts need bash, `curl` and `jq`. They follow the pages
-and name them `page-1.json`, `page-2.json`, ... as Weir expects.
+Save each report into a new folder, using your own admin key. Both scripts need
+bash, `curl` and `jq`. They follow the pages, name them `page-1.json`,
+`page-2.json`, ... and write down what a response does not say: the days asked
+for (`range.txt`) or the time of asking (`fetched-at.txt`).
 
 ```sh
-# Anthropic: all of July 2025, by workspace. Times are UTC.
+# Anthropic: all of September 2026, by workspace. Times are UTC.
 set -euo pipefail
-mkdir -p anthropic && run=anthropic/2025-07 && mkdir "$run"
-date -u +%Y-%m-%dT%H:%M:%SZ > "$run/fetched-at.txt"
+mkdir -p anthropic && run=anthropic/2026-09 && mkdir "$run"
+from=2026-09-01T00:00:00Z to=2026-10-01T00:00:00Z  # at most 31 days
+echo "$from $to" > "$run/range.txt"
 page= n=1
 while :; do
-  curl -sS --fail-with-body -G https://api.anthropic.com/v1/organizations/cost_report \
-    -H 'anthropic-version: 2026-10-21' -H "x-api-key: $ANTHROPIC_ADMIN_KEY" \
-    --data-urlencode 'starting_at=2025-07-01T00:00:00Z' \
-    --data-urlencode 'ending_at=2025-08-01T00:00:00Z' \
-    --data-urlencode 'group_by[]=workspace_id' --data-urlencode 'limit=31' \
+  curl -sS --fail-with-body -G https://api.anthropic.com/v1/organizations/analytics/cost \
+    -H 'anthropic-version: 2026-10-21' \
+    -H 'anthropic-beta: analytics-usage-cost-2026-08-24' \
+    -H "x-api-key: $ANTHROPIC_ADMIN_KEY" \
+    --data-urlencode "starting_at=$from" --data-urlencode "ending_at=$to" \
+    --data-urlencode 'time_bucket_width=1d' \
+    --data-urlencode 'order_by=time' --data-urlencode 'order=asc' \
+    --data-urlencode 'group_by[]=workspace_id' --data-urlencode 'limit=1000' \
     ${page:+--data-urlencode "page=$page"} -o "$run/page-$n.json"
   page=$(jq -r '.next_page // empty' "$run/page-$n.json")
   [ -n "$page" ] || break
   n=$((n + 1))
 done
 ```
+
+For days that report does not serve (before 2026, or too long ago), save the
+legacy `/v1/organizations/cost_report` the same way, with `fetched-at.txt` (the
+UTC time you began, as below) instead of `range.txt`, no `anthropic-beta`,
+`time_bucket_width` or ordering, and `limit=31`.
 
 ```sh
 # OpenAI: the same month, by project, as Unix seconds.
@@ -193,9 +203,9 @@ Give `--anthropic-dir` or `--openai-dir` a run folder, or a folder holding
 several. To refresh days, fetch a new run and remove the old one: Weir refuses
 two runs of one vendor that cover the same day.
 
-Weir refuses a report with a missing page, a day that was not over at
-`fetched-at.txt`, days that are not consecutive whole UTC days, or anything it
-cannot read as money. Details and sources are in
+Weir refuses a report with a missing page, days that are not whole UTC days,
+days not yet complete when asked for, or anything it cannot read as money.
+Details and sources are in
 [slice 6](docs/helix/03-slices/slice-06-llm-cost-reports.md). Neither reader
 has been tried against a real response.
 
@@ -203,16 +213,21 @@ has been tried against a real response.
 
 - One folder per vendor is one organization. Responses name none, so two
   organizations, or two filtered reports, of the same days are refused.
-- A day that ended shortly before the fetch can still be incomplete, and
-  Anthropic does not say when it is final. Fetch again later.
-- Anthropic leaves Priority Tier costs out of the report. Its cost report is a
-  legacy endpoint; responses of the newer analytics endpoint are not read.
+- A recent day can still be incomplete, and figures can change later. For
+  Anthropic, one page says they settle about 7 days after the month ends,
+  another that no date is fixed. Fetch again later.
+- What an Anthropic Priority Tier commitment covers, and its fee, are not in
+  either report.
+- The analytics report leaves out days without cost, so Weir trusts
+  `range.txt` for which days it covers. There, lost pages that were renumbered
+  go unnoticed.
 - OpenAI amounts are read as dollars (for `usd`), not cents. Its SDK says the
   value is in its currency; the reference page gives no unit.
-- Without the grouping, or for Anthropic's default workspace, `ACCOUNT` is `-`.
+- Without the grouping `ACCOUNT` is `-`. So is Anthropic's default workspace in
+  the legacy report; the analytics report gives it its ID.
 - A report of costs is not an invoice; billed and effective show the same
   amount.
-- A wrong `fetched-at.txt`, or pages of two different requests put in one
+- A wrong `fetched-at.txt` or `range.txt`, a filtered request, or pages of two different requests put in one
   folder under the right numbers, can go unnoticed.
 
 ## Design

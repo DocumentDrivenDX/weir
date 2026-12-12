@@ -13,8 +13,10 @@ from typing import cast
 
 from weir.model import CostRecord
 from weir.providers.cost_reports import (
+    Buckets,
     CostReportProvider,
-    Format,
+    Report,
+    Run,
     check_object,
     optional_text,
     text,
@@ -79,4 +81,7 @@ class OpenAIProvider(CostReportProvider):
     name = "openai"
     source = f"saved organization Costs API responses in {ENV_VAR}"
     env_var = ENV_VAR
-    format = Format(day=_day, record=_record, page_object="page")
+    page_object = "page"
+
+    def open_report(self, run: Run, first_page: dict[str, object]) -> Report:
+        return Buckets(run, _day, _record)
