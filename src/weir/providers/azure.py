@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import re
-import zlib
 from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import TextIO, cast
+from typing import cast
 
 from weir.focus import read_focus_csv
 from weir.model import CostRecord
+from weir.providers.exports import (
+    READ_ERRORS,
+    is_export,
+    open_export,
+    reason,
+    relative,
+    sorted_exports,
+)
 
 ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
 """Environment variable naming the directory that holds FOCUS CSV exports."""
@@ -60,47 +66,17 @@ class AzureProvider:
         run_dirs, strays = _find_run_dirs(root)
         if strays:
             raise ValueError(
-                f"azure: '{_relative(strays[0], root)}' is not in a run folder (no {_MANIFEST})"
+                f"azure: '{relative(strays[0], root)}' is not in a run folder (no {_MANIFEST})"
             )
         # If ``root`` is itself a run, the files in it are parts, not loose exports.
-        loose_paths = [] if root in run_dirs else _sorted_exports(root)
+        loose_paths = [] if root in run_dirs else sorted_exports(root)
         selected = _select_latest_runs(run_dirs, root=root)
         self.notes = []
         return _iter_sources(selected, loose_paths, start, end, root=root, notes=self.notes)
 
 
-def _is_export(name: str) -> bool:
-    return name.endswith((".csv", ".csv.gz"))
-
-
-def _sorted_exports(directory: Path) -> list[Path]:
-    """Every ``*.csv`` and ``*.csv.gz`` file in ``directory``, sorted by name."""
-    return sorted(
-        (path for path in directory.iterdir() if _is_export(path.name)),
-        key=lambda path: path.name,
-    )
-
-
-def _open(path: Path) -> TextIO:
-    if path.name.endswith(".gz"):
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return open(path, encoding="utf-8", newline="")
-
-
-def _relative(path: Path, root: Path) -> str:
-    """``path`` as diagnostics show it: relative to the input directory."""
-    return path.relative_to(root).as_posix()
-
-
-def _reason(exc: Exception) -> str:
-    """Why a read failed, without the absolute path ``OSError`` puts in its text."""
-    if isinstance(exc, OSError) and exc.strerror:
-        return exc.strerror
-    return str(exc)
-
-
 def _invalid(manifest_path: Path, root: Path, reason: str) -> ValueError:
-    return ValueError(f"azure: invalid manifest '{_relative(manifest_path, root)}': {reason}")
+    return ValueError(f"azure: invalid manifest '{relative(manifest_path, root)}': {reason}")
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -119,7 +95,7 @@ def _load_manifest(path: Path, root: Path) -> dict[str, object]:
         text = path.read_text(encoding="utf-8-sig")
         parsed: object = json.loads(text, object_pairs_hook=_unique_keys)
     except (OSError, ValueError, RecursionError) as exc:
-        raise _invalid(path, root, _reason(exc)) from exc
+        raise _invalid(path, root, reason(exc)) from exc
     if not isinstance(parsed, dict):
         raise _invalid(path, root, "not a JSON object")
     return cast("dict[str, object]", parsed)
@@ -199,14 +175,14 @@ def _read_manifest(path: Path, *, root: Path) -> dict[str, object]:
     blobs = _blobs(manifest, path, root)
     if blob_count != len(blobs):
         raise ValueError(
-            f"azure: manifest '{_relative(path, root)}' declares {blob_count} parts; "
+            f"azure: manifest '{relative(path, root)}' declares {blob_count} parts; "
             f"found {len(blobs)}"
         )
     names: set[str] = set()
     for blob_name, _ in blobs:
         name = _part_path(path.parent, blob_name, path, root=root).name
         if name in names:
-            raise ValueError(f"azure: duplicate part name '{name}' in '{_relative(path, root)}'")
+            raise ValueError(f"azure: duplicate part name '{name}' in '{relative(path, root)}'")
         names.add(name)
     listed_rows = sum(rows for _, rows in blobs)
     if row_count != listed_rows:
@@ -235,8 +211,8 @@ def _part_path(run_dir: Path, blob_name: str, manifest_path: Path, *, root: Path
 
 def _missing_part(path: Path, root: Path) -> ValueError:
     return ValueError(
-        f"azure: missing part '{_relative(path, root)}' "
-        f"listed by '{_relative(path.parent / _MANIFEST, root)}'"
+        f"azure: missing part '{relative(path, root)}' "
+        f"listed by '{relative(path.parent / _MANIFEST, root)}'"
     )
 
 
@@ -248,19 +224,19 @@ def _iter_part_records(path: Path, expected_rows: int, *, root: Path) -> Iterato
     """
     rows = 0
     try:
-        with _open(path) as stream:
+        with open_export(path) as stream:
             for record in read_focus_csv(stream):
                 rows += 1
                 yield record
     except FileNotFoundError as exc:
         raise _missing_part(path, root) from exc
-    except (OSError, ValueError, EOFError, zlib.error) as exc:
+    except READ_ERRORS as exc:
         raise ValueError(
-            f"azure: cannot read part '{_relative(path, root)}': {_reason(exc)}"
+            f"azure: cannot read part '{relative(path, root)}': {reason(exc)}"
         ) from exc
     if rows != expected_rows:
         raise ValueError(
-            f"azure: part '{_relative(path, root)}' has {rows} data rows; "
+            f"azure: part '{relative(path, root)}' has {rows} data rows; "
             f"manifest declares {expected_rows}"
         )
 
@@ -288,7 +264,7 @@ def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
         for name in sorted([*subdirs, *files]):
             if (directory / name).is_symlink():
                 raise ValueError(
-                    f"azure: '{_relative(directory / name, root)}' is a symbolic link; "
+                    f"azure: '{relative(directory / name, root)}' is a symbolic link; "
                     "links are not read"
                 )
         manifest = directory / _MANIFEST
@@ -299,7 +275,7 @@ def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
         if _MANIFEST in files or (directory != root and directory.parent in inside_run):
             inside_run.add(directory)
         elif directory != root:
-            strays.extend(directory / name for name in sorted(files) if _is_export(name))
+            strays.extend(directory / name for name in sorted(files) if is_export(name))
     return runs, strays
 
 
@@ -323,9 +299,7 @@ def _submitted_time(manifest: dict[str, object], run_dir: Path, root: Path) -> t
                 return _parse_submitted_time(value)
             except ValueError:
                 pass
-    raise ValueError(
-        f"azure: run '{_relative(run_dir, root)}' has missing or invalid submittedTime"
-    )
+    raise ValueError(f"azure: run '{relative(run_dir, root)}' has missing or invalid submittedTime")
 
 
 def _select_latest_runs(run_dirs: Iterable[Path], *, root: Path) -> list[Path]:
@@ -353,8 +327,8 @@ def _select_latest_runs(run_dirs: Iterable[Path], *, root: Path) -> list[Path]:
         newest = sorted(run_dir for submitted, run_dir in runs if submitted == latest)
         if len(newest) > 1:
             raise ValueError(
-                f"azure: runs '{_relative(newest[0], root)}' and "
-                f"'{_relative(newest[1], root)}' have the same submittedTime"
+                f"azure: runs '{relative(newest[0], root)}' and "
+                f"'{relative(newest[1], root)}' have the same submittedTime"
             )
         selected.append(newest[0])
     return sorted(selected)
@@ -385,8 +359,8 @@ def _azure_run_parts(
         other = files.setdefault((status.st_dev, status.st_ino), part)
         if other != part:  # hard links, or names the filesystem treats as one
             raise ValueError(
-                f"azure: parts '{_relative(other, root)}' and '{_relative(part, root)}' "
-                f"listed by '{_relative(path, root)}' are the same file"
+                f"azure: parts '{relative(other, root)}' and '{relative(part, root)}' "
+                f"listed by '{relative(path, root)}' are the same file"
             )
     yield from parts
 
@@ -404,13 +378,13 @@ def _unlisted_exports(run_dir: Path, listed: Iterable[Path]) -> list[Path]:
         found.extend(
             directory / name
             for name in sorted(files)
-            if _is_export(name) and directory / name not in known
+            if is_export(name) and directory / name not in known
         )
     return found
 
 
 def _unlisted_note(paths: list[Path], root: Path) -> str:
-    first = f"'{_relative(paths[0], root)}'"
+    first = f"'{relative(paths[0], root)}'"
     if len(paths) == 1:
         return f"azure: ignored 1 CSV file not listed by a manifest: {first}"
     return f"azure: ignored {len(paths)} CSV files not listed by a manifest, the first {first}"
@@ -432,12 +406,12 @@ def _iter_run_records(
 
 def _iter_loose_records(path: Path, root: Path) -> Iterator[tuple[Path, CostRecord]]:
     try:
-        with _open(path) as stream:
+        with open_export(path) as stream:
             for record in read_focus_csv(stream):
                 yield path, record
-    except (OSError, ValueError, EOFError, zlib.error) as exc:
+    except READ_ERRORS as exc:
         raise ValueError(
-            f"azure: cannot read file '{_relative(path, root)}': {_reason(exc)}"
+            f"azure: cannot read file '{relative(path, root)}': {reason(exc)}"
         ) from exc
 
 
@@ -481,8 +455,8 @@ def _iter_sources(
             if owner != source:
                 provider, sub_account, day = key
                 raise ValueError(
-                    f"azure: overlapping charge days in '{_relative(first_path, root)}' and "
-                    f"'{_relative(path, root)}' for {provider} / {sub_account or '-'} on {day}"
+                    f"azure: overlapping charge days in '{relative(first_path, root)}' and "
+                    f"'{relative(path, root)}' for {provider} / {sub_account or '-'} on {day}"
                 )
             if start <= record.charge_period_start < end:
                 yield record
