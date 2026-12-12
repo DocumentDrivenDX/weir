@@ -51,7 +51,8 @@ uv run weir providers
 make check   # ruff, pyright (strict), pytest
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Product direction and plan are in
+[docs/helix](docs/helix/00-discover/product-vision.md).
 
 ## License
 
