@@ -12,7 +12,8 @@ The GCP connector reads CSV exports of the BigQuery FOCUS view and checks each
 export run against the manifest its query writes. The Anthropic and OpenAI
 connectors read saved cost report responses, one folder per report. `weir
 providers` lists all five; Databricks is still a stub that raises
-`NotImplementedError`. Tests pass under `make check`; no budget support yet.
+`NotImplementedError`. Tests pass under `make check`; `weir report --budget`
+exits with code 3 when a currency's billed total is over its limit.
 
 ## First connector: Azure, from FOCUS CSV exports
 
@@ -55,7 +56,8 @@ documentation as remembered; verify before use.)**
    cost report, and the legacy one for older days.
 7. OpenAI costs connector from recorded JSON responses (R8) — **built**, not
    yet tried on a real response (same spec).
-8. Budgets with exit code (R7); Databricks from recorded query results (R9).
+8. Budgets with exit code (R7) — **built**.
+9. Databricks connector from recorded query results (R9) — still to do.
 
 ## Housekeeping found
 

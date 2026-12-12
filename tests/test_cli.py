@@ -556,3 +556,115 @@ def test_report_gcp_failure_hides_the_azure_figures(
         captured.err
         == "weir: gcp: no export run (a folder with a manifest*.json) in the export folder\n"
     )
+
+
+def budget_report(directory: Path, *budgets: str, output: str = "table") -> int:
+    flags: list[str] = []
+    for budget in budgets:
+        flags += ["--budget", budget]
+    return main(
+        [
+            "report",
+            "--from",
+            "2025-07-01",
+            "--to",
+            "2025-08-01",
+            "--azure-dir",
+            str(directory),
+            "--format",
+            output,
+            *flags,
+        ]
+    )
+
+
+def test_budget_under_the_limit_exits_zero(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    write_export(tmp_path, "export.csv", july_row("sub-a", "1.00", "1.00"))
+    assert budget_report(tmp_path, "USD=1.01") == 0
+    assert "over the budget" not in capsys.readouterr().err
+
+
+def test_budget_exactly_equal_exits_zero(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    write_export(tmp_path, "export.csv", july_row("sub-a", "1.00", "1.00"))
+    assert budget_report(tmp_path, "USD=1.00") == 0
+    assert "over the budget" not in capsys.readouterr().err
+
+
+def test_budget_over_exits_three_and_leaves_stdout_unchanged(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    write_export(tmp_path, "export.csv", july_row("sub-a", "1.00", "1.00"))
+    argv = ["report", "--from", "2025-07-01", "--to", "2025-08-01", "--azure-dir", str(tmp_path)]
+    assert main(argv) == 0
+    plain = capsys.readouterr()
+
+    assert main([*argv, "--budget", "USD=0.50"]) == 3
+    over = capsys.readouterr()
+    assert over.out == plain.out
+    assert over.err == "weir: USD billed 1.00 is over the budget of 0.50\n"
+
+
+def test_budget_two_currencies_reports_only_the_one_over(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    write_export(
+        tmp_path,
+        "export.csv",
+        july_row("sub-a", "1.00", "1.00"),
+        july_row("sub-b", "2.00", "2.00", currency="EUR"),
+    )
+    assert budget_report(tmp_path, "USD=0.50", "EUR=10") == 3
+    captured = capsys.readouterr()
+    assert captured.err == "weir: USD billed 1.00 is over the budget of 0.50\n"
+
+
+def test_budget_currency_absent_from_the_report_is_not_tested(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    write_export(tmp_path, "export.csv", july_row("sub-a", "1.00", "1.00"))
+    assert budget_report(tmp_path, "EUR=10") == 0
+    captured = capsys.readouterr()
+    assert captured.err == ("weir: no EUR costs in this report; the EUR budget was not tested\n")
+
+
+def test_budget_on_an_empty_report_is_not_tested(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    assert budget_report(tmp_path, "USD=1000") == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "No costs found from 2025-07-01 to 2025-08-01.\n"
+        "weir: no USD costs in this report; the USD budget was not tested\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["USD", "usd=1", "USD=-1", "USD=1e3", "USD=NaN", "USD= 1"],
+)
+def test_budget_bad_values_are_a_usage_error(value: str) -> None:
+    with pytest.raises(SystemExit) as exited:
+        budget_report(Path("."), value)
+    assert exited.value.code == 2
+
+
+def test_budget_same_currency_twice_is_a_usage_error(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exited:
+        budget_report(tmp_path, "USD=1", "USD=2")
+    assert exited.value.code == 2
+
+
+def test_budget_with_a_failed_read_stays_one(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # No directory holds any export: the read fails before any budget is tested.
+    assert budget_report(tmp_path / "nope", "USD=1000") == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("weir: ")
+    assert captured.err.count("\n") == 1
