@@ -1,0 +1,61 @@
+# Weir implementation plan
+
+Status: draft. **(assumption)** marks inferred items. No dates are committed.
+
+## Current state (verified)
+
+`CostRecord` model with validation, five provider stubs that raise
+`NotImplementedError`, and `weir providers`. 8 tests pass under `make check`.
+No connector, report, budget or dependency exists.
+
+## First connector: Azure, from FOCUS CSV exports
+
+Why this one:
+
+- Azure Cost Management exports FOCUS natively, so the connector is parsing
+  plus filtering, with almost no mapping logic. It proves the model end to end.
+- It can be built and fully tested from a small synthetic CSV and the stdlib.
+  No SDK, no account, no network.
+- The parser (`weir.focus`) is shared: the GCP FOCUS view and any FOCUS file
+  from another vendor reuse it. One slice unlocks two connectors.
+- The other four need live API or SQL access to verify, or invent more
+  mapping (Databricks, Anthropic, OpenAI).
+
+### Later read-only access (do not request now)
+
+When the owner is ready: an Azure Cost Management export in FOCUS format is
+written to a storage container (the operator's infrastructure repo creates
+it). Weir then needs only a read identity on that container (the built-in
+Storage Blob Data Reader role at container scope) and its name in an
+environment variable. No subscription-level role is required for the
+file-based reader. Direct Cost Management API access (Cost Management Reader)
+is a separate, later option. **(assumption: the role names are from Azure's
+documentation as remembered; verify before use.)**
+
+## Sequence
+
+1. **Slice 1:** FOCUS CSV reader and Azure connector from local files
+   ([spec](../03-slices/slice-01-azure-focus-csv.md)).
+2. `weir report`: totals by provider, sub-account, day, per currency (R3).
+3. Dedup and re-read safety for overlapping exports (R6).
+4. GCP connector reusing `weir.focus` against a CSV export of the FOCUS view.
+5. Blob download for Azure behind an optional extra (R4).
+6. Anthropic cost report connector from recorded JSON responses (R8).
+7. OpenAI costs connector from recorded JSON responses (R8).
+8. Budgets with exit code (R7); Databricks from recorded query results (R9).
+
+## Housekeeping found
+
+- `AGENTS.md` duplicates `CLAUDE.md` word for word, including the title
+  "Claude Code Instructions". Keep one as the source and have the other point
+  to it. Not changed here.
+- README says "Status: scaffold"; true today. Update after slice 1.
+
+## Owner decisions
+
+1. **Where a path to exports comes from.** Recommend an environment variable
+   (`WEIR_AZURE_FOCUS_DIR`) plus a CLI flag, nothing in the repo.
+2. **FOCUS version to support.** Recommend 1.0 column names, tolerate 1.1+
+   extras by ignoring unknown columns.
+3. **erg integration.** Recommend deferring; keep the boundary document as is.
+4. **Python floor.** Weir is 3.11+, erg 3.8+. Recommend leaving as is.

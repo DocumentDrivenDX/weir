@@ -8,21 +8,22 @@ A weir is a low dam that both measures a stream's flow and holds it back.
 Weir does the same for spend: it reads each provider's billing data into one
 shape, reports on it, and (later) acts when a flow runs high.
 
-**Status: scaffold.** The record model and CLI exist; no connector is
-implemented yet.
+**Status: early implementation.** The record model, CLI, and Azure local FOCUS
+CSV reader are implemented; the other connectors remain stubs.
 
 ## Providers
 
 | CLI name | Reads |
 |---|---|
-| `azure` | Cost Management exports (FOCUS format) per billing scope |
+| `azure` | Local Cost Management FOCUS CSV exports (`*.csv` and `*.csv.gz`) |
 | `gcp` | Cloud Billing export to BigQuery (FOCUS view) |
 | `databricks` | `system.billing.usage` joined to `system.billing.list_prices` |
 | `anthropic` | Admin API usage and cost reports |
 | `openai` | Organization Usage and Costs APIs |
 
-Each connector is a stub that names its source. `weir providers` prints this
-list.
+`weir providers` prints this list. Azure reads local exports from
+`WEIR_AZURE_FOCUS_DIR` (or an explicitly supplied directory); the other
+connectors are stubs that name their source.
 
 ## Design
 
@@ -51,7 +52,8 @@ uv run weir providers
 make check   # ruff, pyright (strict), pytest
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Product direction and plan are in
+[docs/helix](docs/helix/00-discover/product-vision.md).
 
 ## License
 
