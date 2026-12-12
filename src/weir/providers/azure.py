@@ -19,6 +19,7 @@ from weir.providers.exports import (
     reason,
     relative,
     sorted_exports,
+    unique_keys,
 )
 
 ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
@@ -79,21 +80,11 @@ def _invalid(manifest_path: Path, root: Path, reason: str) -> ValueError:
     return ValueError(f"azure: invalid manifest '{relative(manifest_path, root)}': {reason}")
 
 
-def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """A JSON object from its pairs, refusing a key that appears twice."""
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:  # ``json`` would silently keep the last one.
-            raise ValueError(f"repeated key {key!r}")
-        result[key] = value
-    return result
-
-
 def _load_manifest(path: Path, root: Path) -> dict[str, object]:
     """Parse a manifest as a JSON object, without checking its fields."""
     try:
         text = path.read_text(encoding="utf-8-sig")
-        parsed: object = json.loads(text, object_pairs_hook=_unique_keys)
+        parsed: object = json.loads(text, object_pairs_hook=unique_keys)
     except (OSError, ValueError, RecursionError) as exc:
         raise _invalid(path, root, reason(exc)) from exc
     if not isinstance(parsed, dict):

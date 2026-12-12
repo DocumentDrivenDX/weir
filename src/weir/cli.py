@@ -13,7 +13,8 @@ from pathlib import Path
 
 from weir import __version__
 from weir.model import CostRecord
-from weir.providers import azure, gcp, registry
+from weir.providers import anthropic, azure, gcp, openai, registry
+from weir.providers.cost_reports import CostReportProvider
 from weir.report import CostTotal, totals
 
 
@@ -102,27 +103,41 @@ def _print_csv(result: list[CostTotal]) -> None:
         )
 
 
-def _sources(args: argparse.Namespace) -> list[azure.AzureProvider | gcp.GcpProvider]:
+_Source = azure.AzureProvider | gcp.GcpProvider | CostReportProvider
+
+
+def _sources(args: argparse.Namespace) -> list[_Source]:
     """The connectors that have a folder, from a flag or the environment."""
-    azure_dir: str | None = args.azure_dir or os.environ.get(azure.ENV_VAR)
-    gcp_dir: str | None = args.gcp_dir or os.environ.get(gcp.ENV_VAR)
-    if azure_dir and gcp_dir and Path(azure_dir).resolve() == Path(gcp_dir).resolve():
-        raise RuntimeError("the Azure and Google Cloud folders are the same; give each its own")
-    sources: list[azure.AzureProvider | gcp.GcpProvider] = []
-    if azure_dir:
-        sources.append(azure.AzureProvider(Path(azure_dir)))
-    if gcp_dir:
-        sources.append(gcp.GcpProvider(Path(gcp_dir)))
+    known = (
+        ("Azure", "--azure-dir", azure.ENV_VAR, args.azure_dir, azure.AzureProvider),
+        ("Google Cloud", "--gcp-dir", gcp.ENV_VAR, args.gcp_dir, gcp.GcpProvider),
+        (
+            "Anthropic",
+            "--anthropic-dir",
+            anthropic.ENV_VAR,
+            args.anthropic_dir,
+            anthropic.AnthropicProvider,
+        ),
+        ("OpenAI", "--openai-dir", openai.ENV_VAR, args.openai_dir, openai.OpenAIProvider),
+    )
+    sources: list[_Source] = []
+    folders: dict[Path, str] = {}
+    for label, _, env_var, flag, provider in known:
+        directory: str | None = flag or os.environ.get(env_var)
+        if not directory:
+            continue
+        other = folders.setdefault(Path(directory).resolve(), label)
+        if other != label:
+            raise RuntimeError(f"the {other} and {label} folders are the same; give each its own")
+        sources.append(provider(Path(directory)))
     if not sources:
-        raise RuntimeError(
-            f"set {azure.ENV_VAR} or {gcp.ENV_VAR}, or pass --azure-dir or --gcp-dir"
-        )
+        variables = ", ".join(env_var for _, _, env_var, _, _ in known)
+        flags = ", ".join(flag for _, flag, _, _, _ in known)
+        raise RuntimeError(f"set one of {variables}, or pass one of {flags}")
     return sources
 
 
-def _fetch_all(
-    sources: list[azure.AzureProvider | gcp.GcpProvider], start: datetime, end: datetime
-) -> Iterator[CostRecord]:
+def _fetch_all(sources: list[_Source], start: datetime, end: datetime) -> Iterator[CostRecord]:
     """The records of every source, refusing a provider that two of them report.
 
     One provider's charges in two folders would be counted twice, as when one
@@ -211,6 +226,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="DIR",
         help="directory of Google Cloud FOCUS CSV exports; defaults to WEIR_GCP_FOCUS_DIR",
+    )
+    report.add_argument(
+        "--anthropic-dir",
+        default=None,
+        metavar="DIR",
+        help="directory of saved Anthropic cost reports; defaults to WEIR_ANTHROPIC_COST_DIR",
+    )
+    report.add_argument(
+        "--openai-dir",
+        default=None,
+        metavar="DIR",
+        help="directory of saved OpenAI cost reports; defaults to WEIR_OPENAI_COST_DIR",
     )
     report.add_argument(
         "--format",

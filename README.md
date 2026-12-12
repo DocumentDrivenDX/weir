@@ -8,9 +8,9 @@ A weir is a low dam that both measures a stream's flow and holds it back.
 Weir does the same for spend: it reads each provider's billing data into one
 shape, reports on it, and (later) acts when a flow runs high.
 
-**Status: early implementation.** The record model, CLI, and the Azure and
-Google Cloud local CSV readers are implemented; the other connectors remain
-stubs.
+**Status: early implementation.** The record model, CLI, the Azure and Google
+Cloud local CSV readers and the Anthropic and OpenAI saved-response readers are
+implemented; Databricks remains a stub.
 
 ## Providers
 
@@ -19,12 +19,12 @@ stubs.
 | `azure` | Local Cost Management FOCUS exports. Reads loose `*.csv` and `*.csv.gz` files at the input root and manifest-listed parts from the latest submitted run per export resource ID and period folder name. Validates selected part counts and rejects overlapping UTC charge start days for the same provider and sub-account across runs and loose files. |
 | `gcp` | Local CSV exports of the Cloud Billing FOCUS view in BigQuery, made with the [query below](#google-cloud-exports). Checks each export run against its manifest and rejects runs of one billing account whose exported days overlap. |
 | `databricks` | `system.billing.usage` joined to `system.billing.list_prices` |
-| `anthropic` | Admin API usage and cost reports |
-| `openai` | Organization Usage and Costs APIs |
+| `anthropic` | Saved responses of the Admin API [cost report](#anthropic-and-openai-cost-reports). Refuses missing pages, unfinished days and two reports covering one day. |
+| `openai` | Saved responses of the organization [Costs API](#anthropic-and-openai-cost-reports), with the same checks. |
 
-`weir providers` prints this list. Azure reads local exports from
-`WEIR_AZURE_FOCUS_DIR` and Google Cloud from `WEIR_GCP_FOCUS_DIR`; the other
-connectors are stubs that name their source.
+`weir providers` prints this list. Each reader takes a local folder:
+`WEIR_AZURE_FOCUS_DIR`, `WEIR_GCP_FOCUS_DIR`, `WEIR_ANTHROPIC_COST_DIR` and
+`WEIR_OPENAI_COST_DIR`. Weir makes no network call and takes no key.
 
 ## Report
 
@@ -35,9 +35,9 @@ currency over a half-open date window (`--to` is not included):
 uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data
 ```
 
-`--azure-dir` and `--gcp-dir` (or their environment variables) can be given
-together; the report then holds both providers. Each currency's total covers
-every provider.
+`--azure-dir`, `--gcp-dir`, `--anthropic-dir` and `--openai-dir` (or their
+environment variables) can be given together; the report then holds each of
+those providers. Each currency's total covers every provider.
 
 ```
 DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE
@@ -144,6 +144,76 @@ manifest. This has not yet been tried against a real export. Details are in
 - Figures are by usage start day, not invoice month. The `ACCOUNT` column is the
   project; two billing accounts with charges for one project share its line.
 - Memory does not grow with rows, but does with the number of report lines.
+
+## Anthropic and OpenAI cost reports
+
+Save each report into a new folder, with the time you asked for it, using your
+own admin key. Both scripts need bash, `curl` and `jq`. They follow the pages
+and name them `page-1.json`, `page-2.json`, ... as Weir expects.
+
+```sh
+# Anthropic: all of July 2025, by workspace. Times are UTC.
+set -euo pipefail
+mkdir -p anthropic && run=anthropic/2025-07 && mkdir "$run"
+date -u +%Y-%m-%dT%H:%M:%SZ > "$run/fetched-at.txt"
+page= n=1
+while :; do
+  curl -sS --fail-with-body -G https://api.anthropic.com/v1/organizations/cost_report \
+    -H 'anthropic-version: 2026-10-21' -H "x-api-key: $ANTHROPIC_ADMIN_KEY" \
+    --data-urlencode 'starting_at=2025-07-01T00:00:00Z' \
+    --data-urlencode 'ending_at=2025-08-01T00:00:00Z' \
+    --data-urlencode 'group_by[]=workspace_id' --data-urlencode 'limit=31' \
+    ${page:+--data-urlencode "page=$page"} -o "$run/page-$n.json"
+  page=$(jq -r '.next_page // empty' "$run/page-$n.json")
+  [ -n "$page" ] || break
+  n=$((n + 1))
+done
+```
+
+```sh
+# OpenAI: the same month, by project, as Unix seconds.
+set -euo pipefail
+mkdir -p openai && run=openai/2025-07 && mkdir "$run"
+date -u +%Y-%m-%dT%H:%M:%SZ > "$run/fetched-at.txt"
+page= n=1
+while :; do
+  curl -sS --fail-with-body -G https://api.openai.com/v1/organization/costs \
+    -H "Authorization: Bearer $OPENAI_ADMIN_KEY" \
+    --data-urlencode 'start_time=1751328000' \
+    --data-urlencode 'end_time=1754006400' \
+    --data-urlencode 'group_by=project_id' --data-urlencode 'limit=180' \
+    ${page:+--data-urlencode "page=$page"} -o "$run/page-$n.json"
+  page=$(jq -r '.next_page // empty' "$run/page-$n.json")
+  [ -n "$page" ] || break
+  n=$((n + 1))
+done
+```
+
+Give `--anthropic-dir` or `--openai-dir` a run folder, or a folder holding
+several. To refresh days, fetch a new run and remove the old one: Weir refuses
+two runs of one vendor that cover the same day.
+
+Weir refuses a report with a missing page, a day that was not over at
+`fetched-at.txt`, days that are not consecutive whole UTC days, or anything it
+cannot read as money. Details and sources are in
+[slice 6](docs/helix/03-slices/slice-06-llm-cost-reports.md). Neither reader
+has been tried against a real response.
+
+### Limits
+
+- One folder per vendor is one organization. Responses name none, so two
+  organizations, or two filtered reports, of the same days are refused.
+- A day that ended shortly before the fetch can still be incomplete, and
+  Anthropic does not say when it is final. Fetch again later.
+- Anthropic leaves Priority Tier costs out of the report. Its cost report is a
+  legacy endpoint; responses of the newer analytics endpoint are not read.
+- OpenAI amounts are read as dollars (for `usd`), not cents. Its pages do not
+  say so outright: compare one day with its console.
+- Without the grouping, or for Anthropic's default workspace, `ACCOUNT` is `-`.
+- A report of costs is not an invoice; billed and effective show the same
+  amount.
+- A wrong `fetched-at.txt`, or pages of two different requests put in one
+  folder under the right numbers, can go unnoticed.
 
 ## Design
 
