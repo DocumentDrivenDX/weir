@@ -81,6 +81,8 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   must equal manifest `dataRowCount`. Missing, malformed, unreadable,
   contradictory, or truncated inputs are errors. A broken latest run is an
   error even when an older run is complete.
+- A CSV with malformed quoting, including one that ends inside a quoted
+  field of any column, is an error.
 - Validate all rows, parts, and overlap before applying the requested
   `[start, end)` report date filter. A broken part is an error even if all
   its rows would later be outside the requested days.
@@ -129,8 +131,8 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
 | `tests/test_cli.py` | Report failures emit no partial figures. |
 | `tests/data/azure_manifest_sample.json` | Small hand-written synthetic manifest if a shared fixture helps. |
 
-Do not change `CostRecord`, `focus.py`, `report.py`, other providers, or add
-dependencies. All fixture paths, IDs, rows and amounts must be synthetic.
+Do not change `CostRecord`, `report.py`, other providers, or add
+dependencies. `focus.py` changes only to refuse damaged input. All fixture paths, IDs, rows and amounts must be synthetic.
 
 ## Implementation jobs
 

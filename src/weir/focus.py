@@ -34,19 +34,26 @@ def read_focus_csv(stream: TextIO) -> Iterator[CostRecord]:
 
     Raises ``ValueError`` when a required column is missing, a timestamp is
     unparseable or carries no zone, a cost does not parse as finite
-    ``Decimal``, or any value fails :class:`CostRecord` validation. Error
-    messages name the offending column or carry the CSV line number.
+    ``Decimal``, the CSV quoting is malformed, or any value fails
+    :class:`CostRecord` validation. Error messages name the offending column
+    or carry the CSV line number.
     """
-    reader = csv.DictReader(stream)
-    header = reader.fieldnames
-    if header is None:
-        raise ValueError("CSV has no header row")
-    for column in REQUIRED_COLUMNS:
-        if column not in header:
-            raise ValueError(f"missing required column {column!r}")
+    # ``strict`` makes a file that ends inside a quoted field an error; without
+    # it the reader returns the cut-off row as if it were whole.
+    reader = csv.DictReader(stream, strict=True)
+    try:
+        header = reader.fieldnames
+        if header is None:
+            raise ValueError("CSV has no header row")
+        for column in REQUIRED_COLUMNS:
+            if column not in header:
+                raise ValueError(f"missing required column {column!r}")
 
-    for row in reader:
-        yield _record_from_row(row, reader.line_num)
+        for row in reader:
+            yield _record_from_row(row, reader.line_num)
+    except csv.Error as exc:
+        # ``reader.line_num`` lags the parser; the underlying reader does not.
+        raise ValueError(f"line {reader.reader.line_num}: {exc}") from exc
 
 
 def _record_from_row(row: dict[str, str | None], line_num: int) -> CostRecord:
