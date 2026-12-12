@@ -8,8 +8,10 @@ The Azure connector reads local FOCUS CSV exports (loose files, gzipped or
 plain, plus validated manifest runs selecting the newest run per export and
 period), `weir report` totals them by day, provider, sub-account and currency,
 and overlapping charge days across sources are refused so nothing counts twice.
-`weir providers` lists all five; GCP, Databricks, Anthropic and OpenAI are
-still stubs that raise `NotImplementedError`. 170 tests pass under `make check`;
+The GCP connector reads CSV exports of the BigQuery FOCUS view and checks each
+export is complete. `weir providers` lists all five; Databricks, Anthropic and
+OpenAI are still stubs that raise `NotImplementedError`. Tests pass under
+`make check`;
 no budget support yet.
 
 ## First connector: Azure, from FOCUS CSV exports
@@ -43,7 +45,9 @@ documentation as remembered; verify before use.)**
 2. `weir report`: totals by provider, sub-account, day, per currency (R3) — **built**.
 3. **Slice 3:** overlapping exports and safe re-reads (R6) — **built**
    ([spec](../03-slices/slice-03-overlapping-exports.md)).
-4. GCP connector reusing `weir.focus` against a CSV export of the FOCUS view.
+4. GCP connector reusing `weir.focus` against a CSV export of the FOCUS view —
+   **built**, not yet tried on a real export
+   ([spec](../03-slices/slice-04-gcp-focus-csv.md)).
 5. Blob download for Azure behind an optional extra (R4).
 6. Anthropic cost report connector from recorded JSON responses (R8).
 7. OpenAI costs connector from recorded JSON responses (R8).

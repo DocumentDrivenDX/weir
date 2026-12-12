@@ -33,6 +33,12 @@ EXPECTED_SAMPLE_CSV = (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_folders_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WEIR_AZURE_FOCUS_DIR", raising=False)
+    monkeypatch.delenv("WEIR_GCP_FOCUS_DIR", raising=False)
+
+
 def write_export(directory: Path, name: str, *rows: str) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
@@ -213,10 +219,13 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
 ) -> None:
     # RuntimeError: no directory flag and no environment variable.
     monkeypatch.delenv("WEIR_AZURE_FOCUS_DIR", raising=False)
+    monkeypatch.delenv("WEIR_GCP_FOCUS_DIR", raising=False)
     assert main(["report", "--from", "2025-07-01", "--to", "2025-08-01"]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "weir: azure: set WEIR_AZURE_FOCUS_DIR or pass export_dir\n"
+    assert captured.err == (
+        "weir: set WEIR_AZURE_FOCUS_DIR or WEIR_GCP_FOCUS_DIR, or pass --azure-dir or --gcp-dir\n"
+    )
 
     # ValueError: a malformed export, collected before anything is printed.
     write_export(tmp_path, "a-good.csv", july_row("sub-a", "1.00", "1.00"))
@@ -424,3 +433,79 @@ def test_report_that_fails_gives_only_the_error(
 
     assert report(tmp_path, "csv") == 1
     assert capsys.readouterr().err.count("\n") == 1
+
+
+def write_gcp_export(directory: Path, provider: str = "Google Cloud") -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "export-000000000000.csv").write_text(
+        "BillingAccountId,ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
+        "BilledCost,EffectiveCost,BillingCurrency,SubAccountId,"
+        "x_WeirRowCount,x_WeirExportId\n"
+        f"billing-a,{provider},svc,2025-07-01 00:00:00 UTC,2025-07-01 01:00:00 UTC,"
+        "0.000000001,0.000000001,USD,project-a,1,export-a\n",
+        encoding="utf-8",
+    )
+    return directory
+
+
+def report_both(azure_dir: Path, gcp_dir: Path) -> int:
+    return main(
+        [
+            "report",
+            "--from",
+            "2025-07-01",
+            "--to",
+            "2025-08-01",
+            "--azure-dir",
+            str(azure_dir),
+            "--gcp-dir",
+            str(gcp_dir),
+        ]
+    )
+
+
+def test_report_shows_azure_and_gcp_together(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    azure_dir = write_export(tmp_path / "a", "export.csv", july_row("sub-a", "1.00", "1.00"))
+    gcp_dir = write_gcp_export(tmp_path / "g")
+
+    assert report_both(azure_dir, gcp_dir) == 0
+    out = capsys.readouterr().out
+    assert "Google Cloud" in out and "Microsoft" in out
+    assert out.endswith("\nTOTAL USD  1.000000001  1.000000001\n")
+
+
+def test_report_reads_gcp_alone_from_the_environment(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WEIR_GCP_FOCUS_DIR", str(write_gcp_export(tmp_path)))
+    assert main(["report", "--from", "2025-07-01", "--to", "2025-08-01"]) == 0
+    assert "Google Cloud" in capsys.readouterr().out
+
+
+def test_report_one_folder_for_both_providers_counts_nothing(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    directory = write_gcp_export(tmp_path)
+
+    assert report_both(directory, directory) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: Google Cloud charges are in both the azure and the gcp folder; "
+        "keep each provider's files in its own folder\n"
+    )
+
+
+def test_report_gcp_failure_hides_the_azure_figures(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    azure_dir = write_export(tmp_path / "a", "export.csv", july_row("sub-a", "1.00", "1.00"))
+    empty = tmp_path / "g"
+    empty.mkdir()
+
+    assert report_both(azure_dir, empty) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "weir: gcp: no *.csv or *.csv.gz file in the export folder\n"

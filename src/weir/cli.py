@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal, localcontext
 from pathlib import Path
 
 from weir import __version__
-from weir.providers import registry
-from weir.providers.azure import AzureProvider
+from weir.model import CostRecord
+from weir.providers import azure, gcp, registry
 from weir.report import CostTotal, totals
 
 
@@ -101,24 +102,58 @@ def _print_csv(result: list[CostTotal]) -> None:
         )
 
 
+def _sources(args: argparse.Namespace) -> list[azure.AzureProvider | gcp.GcpProvider]:
+    """The connectors that have a folder, from a flag or the environment."""
+    sources: list[azure.AzureProvider | gcp.GcpProvider] = []
+    if args.azure_dir or os.environ.get(azure.ENV_VAR):
+        sources.append(azure.AzureProvider(Path(args.azure_dir) if args.azure_dir else None))
+    if args.gcp_dir or os.environ.get(gcp.ENV_VAR):
+        sources.append(gcp.GcpProvider(Path(args.gcp_dir) if args.gcp_dir else None))
+    if not sources:
+        raise RuntimeError(
+            f"set {azure.ENV_VAR} or {gcp.ENV_VAR}, or pass --azure-dir or --gcp-dir"
+        )
+    return sources
+
+
+def _fetch_all(
+    sources: list[azure.AzureProvider | gcp.GcpProvider], start: datetime, end: datetime
+) -> Iterator[CostRecord]:
+    """The records of every source, refusing a provider that two of them report.
+
+    One provider's charges in two folders would be counted twice, as when one
+    folder is given for both or holds the other's files.
+    """
+    owners: dict[str, str] = {}
+    for source in sources:
+        for record in source.fetch(start, end):
+            owner = owners.setdefault(record.provider_name, source.name)
+            if owner != source.name:
+                raise ValueError(
+                    f"{record.provider_name} charges are in both the {owner} and the "
+                    f"{source.name} folder; keep each provider's files in its own folder"
+                )
+            yield record
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     start: datetime = args.start
     end: datetime = args.end
     if end <= start:
         args.parser.error("--to must be after --from")
 
-    directory = Path(args.azure_dir) if args.azure_dir else None
-    provider = AzureProvider(directory)
     try:
         # ``totals`` adds each record up as it is read, keeping none of them,
         # and returns only after the last one was read and checked. Nothing is
         # printed before that, so a failed read reports no figures.
-        result = totals(provider.fetch(start, end))
+        sources = _sources(args)
+        result = totals(_fetch_all(sources, start, end))
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"weir: {exc}", file=sys.stderr)
         return 1
-    for note in provider.notes:
-        print(f"weir: {note}", file=sys.stderr)
+    for source in sources:
+        for note in source.notes:
+            print(f"weir: {note}", file=sys.stderr)
 
     if not result:
         print(f"No costs found from {start:%Y-%m-%d} to {end:%Y-%m-%d}.", file=sys.stderr)
@@ -165,7 +200,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--azure-dir",
         default=None,
         metavar="DIR",
-        help="directory of FOCUS CSV exports; defaults to WEIR_AZURE_FOCUS_DIR",
+        help="directory of Azure FOCUS CSV exports; defaults to WEIR_AZURE_FOCUS_DIR",
+    )
+    report.add_argument(
+        "--gcp-dir",
+        default=None,
+        metavar="DIR",
+        help="directory of Google Cloud FOCUS CSV exports; defaults to WEIR_GCP_FOCUS_DIR",
     )
     report.add_argument(
         "--format",
