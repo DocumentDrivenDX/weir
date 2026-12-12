@@ -102,6 +102,10 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   contribute the same provider/subscription/start-day data. Loose files have
   no run metadata; compare them using the same identity/day key and refuse
   an ambiguous cross-file overlap.
+- CSV files in a selected run folder, or in folders below it that are not
+  runs, that its manifest does not list are ignored. A report that succeeds
+  says so in one line on stderr:
+  `weir: azure: ignored 1 CSV file not listed by a manifest: 'period/run/extra.csv'`.
 - Read CSV parts as streams. Check each part's row count when that part ends,
   and check overlaps as records are read. No temporary files or full-export
   buffering are needed; memory for validation holds only overlap keys
@@ -213,7 +217,7 @@ both count; overlap across two resource IDs fails after run selection;
 malformed out-of-window part still fails; generated input is processed as
 an iterator without storing `CostRecord`s (only overlap keys are retained).
 
-### Job 4: CLI all-or-nothing reporting tests (`test_cli.py` only)
+### Job 4: CLI all-or-nothing reporting tests (`cli.py`, `test_cli.py`)
 
 `_cmd_report(args: argparse.Namespace) -> int` passes
 `provider.fetch(...)` straight to `totals`, inside its error handler, and

@@ -385,3 +385,42 @@ def test_report_memory_does_not_grow_with_the_rows(
 
     capsys.readouterr()
     assert large - small < 500_000
+
+
+def test_report_says_when_a_run_holds_unlisted_csvs(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    run = tmp_path / "period" / "run"
+    row = july_row("sub-a", "1.00", "1.00")
+    write_run(run, (row,))
+
+    assert report(tmp_path, "csv") == 0
+    clean = capsys.readouterr()
+    assert clean.err == ""
+
+    write_export(run, "extra.csv", row)
+    assert report(tmp_path, "csv") == 0
+    captured = capsys.readouterr()
+    assert captured.out == clean.out
+    assert captured.err == (
+        "weir: azure: ignored 1 CSV file not listed by a manifest: 'period/run/extra.csv'\n"
+    )
+
+    write_export(run / "nested", "export.csv.gz")
+    assert report(tmp_path, "table") == 0
+    assert capsys.readouterr().err == (
+        "weir: azure: ignored 2 CSV files not listed by a manifest, "
+        "the first 'period/run/extra.csv'\n"
+    )
+
+
+def test_report_that_fails_gives_only_the_error(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    run = tmp_path / "period" / "run"
+    write_run(run, (july_row("sub-a", "1.00", "1.00"),))
+    write_export(run, "extra.csv")
+    write_export(run, "part0.csv")
+
+    assert report(tmp_path, "csv") == 1
+    assert capsys.readouterr().err.count("\n") == 1

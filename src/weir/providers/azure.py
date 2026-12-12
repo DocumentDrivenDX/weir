@@ -30,6 +30,8 @@ class AzureProvider:
 
     def __init__(self, export_dir: Path | None = None) -> None:
         self.export_dir = export_dir
+        self.notes: list[str] = []
+        """What the last ``fetch`` left out without failing, one line each."""
 
     def fetch(self, start: datetime, end: datetime) -> Iterator[CostRecord]:
         """Yield records whose ``charge_period_start`` falls in ``[start, end)``.
@@ -63,7 +65,8 @@ class AzureProvider:
         # If ``root`` is itself a run, the files in it are parts, not loose exports.
         loose_paths = [] if root in run_dirs else _sorted_exports(root)
         selected = _select_latest_runs(run_dirs, root=root)
-        return _iter_sources(selected, loose_paths, start, end, root=root)
+        self.notes = []
+        return _iter_sources(selected, loose_paths, start, end, root=root, notes=self.notes)
 
 
 def _is_export(name: str) -> bool:
@@ -388,6 +391,31 @@ def _azure_run_parts(
     yield from parts
 
 
+def _unlisted_exports(run_dir: Path, listed: Iterable[Path]) -> list[Path]:
+    """The CSV files a run folder holds that are not among its ``listed`` parts.
+
+    Folders below it are searched too, except runs of their own.
+    """
+    known = set(listed)
+    found: list[Path] = []
+    for current, subdirs, files in os.walk(run_dir):
+        directory = Path(current)
+        subdirs[:] = sorted(name for name in subdirs if not (directory / name / _MANIFEST).exists())
+        found.extend(
+            directory / name
+            for name in sorted(files)
+            if _is_export(name) and directory / name not in known
+        )
+    return found
+
+
+def _unlisted_note(paths: list[Path], root: Path) -> str:
+    first = f"'{_relative(paths[0], root)}'"
+    if len(paths) == 1:
+        return f"azure: ignored 1 CSV file not listed by a manifest: {first}"
+    return f"azure: ignored {len(paths)} CSV files not listed by a manifest, the first {first}"
+
+
 def _record_day_key(record: CostRecord) -> tuple[str, str | None, date]:
     """What two sources may not both report: provider, sub-account and start day."""
     day = record.charge_period_start.astimezone(UTC).date()
@@ -420,21 +448,27 @@ def _iter_sources(
     end: datetime,
     *,
     root: Path,
+    notes: list[str] | None = None,
 ) -> Iterator[CostRecord]:
     """Stream every run and loose file, refusing days reported by two of them.
 
     A run with all its parts is one source, and so is each loose file. Every
     record is checked, including those outside ``[start, end)``. Only the
-    overlap keys are kept in memory, not the records.
+    overlap keys are kept in memory, not the records. A line about CSV files
+    in a run folder that its manifest does not list is added to ``notes``.
     """
     runs: list[list[tuple[Path, int]]] = []
+    unlisted: list[Path] = []
     # Every manifest is checked before the first record is yielded.
     for run_dir in run_dirs:
         path = run_dir / _MANIFEST
         manifest = _read_manifest(path, root=root)
-        parts = _azure_run_parts(run_dir, root=root, manifest=manifest)
+        parts = list(_azure_run_parts(run_dir, root=root, manifest=manifest))
+        unlisted += _unlisted_exports(run_dir, parts)
         rows = [count for _, count in _blobs(manifest, path, root)]
         runs.append(list(zip(parts, rows, strict=True)))
+    if unlisted and notes is not None:
+        notes.append(_unlisted_note(unlisted, root))
 
     sources = [_iter_run_records(parts, root) for parts in runs]
     sources += [_iter_loose_records(path, root) for path in loose_paths]

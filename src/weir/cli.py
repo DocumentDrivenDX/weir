@@ -117,6 +117,8 @@ def _cmd_report(args: argparse.Namespace) -> int:
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"weir: {exc}", file=sys.stderr)
         return 1
+    for note in provider.notes:
+        print(f"weir: {note}", file=sys.stderr)
 
     if not result:
         print(f"No costs found from {start:%Y-%m-%d} to {end:%Y-%m-%d}.", file=sys.stderr)
