@@ -696,3 +696,40 @@ def test_manifest_that_is_not_a_regular_file_is_an_error(
 
     with _fails("azure: invalid manifest 'manifest.json': not a regular file"):
         _fetch(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("find", "replace", "key"),
+    [
+        ('"blobCount": 1', '"blobCount": 2, "blobCount": 1', "blobCount"),
+        ('"runId":', '"runId": "other", "runId":', "runId"),
+    ],
+)
+def test_repeated_manifest_key_is_refused(
+    tmp_path: Path, find: str, replace: str, key: str
+) -> None:
+    run = _run(tmp_path / "period/run", [_row()])
+    path = run / "manifest.json"
+    path.write_text(path.read_text(encoding="utf-8").replace(find, replace), encoding="utf-8")
+
+    with _fails(f"azure: invalid manifest 'period/run/manifest.json': repeated key '{key}'"):
+        _fetch(tmp_path)
+
+
+@pytest.mark.parametrize("field", ["startDate", "endDate"])
+@pytest.mark.parametrize("value", ["nonsense", "2025-02-30T00:00:00", "2025-07-01T25:00:00Z"])
+def test_manifest_period_dates_must_be_real(tmp_path: Path, field: str, value: str) -> None:
+    manifest = _manifest()
+    _edit(manifest, ("runInfo", field), value)
+    path = _save(tmp_path, manifest)
+
+    with _fails(f"azure: invalid manifest 'manifest.json': runInfo.{field} is not a valid date"):
+        _read_manifest(path, root=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "blob_name", ["C:/synthetic/part0.csv", "c:part0.csv", "folder/D:part0.csv"]
+)
+def test_blob_names_with_a_drive_letter_are_refused(tmp_path: Path, blob_name: str) -> None:
+    with pytest.raises(ValueError, match="unsafe blobName"):
+        _part_path(tmp_path, blob_name, tmp_path / "manifest.json", root=tmp_path)

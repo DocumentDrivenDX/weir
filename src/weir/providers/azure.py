@@ -22,6 +22,7 @@ ENV_VAR = "WEIR_AZURE_FOCUS_DIR"
 _MANIFEST = "manifest.json"
 
 _SUBMITTED_TIME = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{7})Z", re.ASCII)
+_DRIVE = re.compile(r"[A-Za-z]:")
 
 
 class AzureProvider:
@@ -100,10 +101,21 @@ def _invalid(manifest_path: Path, root: Path, reason: str) -> ValueError:
     return ValueError(f"azure: invalid manifest '{_relative(manifest_path, root)}': {reason}")
 
 
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object from its pairs, refusing a key that appears twice."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:  # ``json`` would silently keep the last one.
+            raise ValueError(f"repeated key {key!r}")
+        result[key] = value
+    return result
+
+
 def _load_manifest(path: Path, root: Path) -> dict[str, object]:
     """Parse a manifest as a JSON object, without checking its fields."""
     try:
-        parsed: object = json.loads(path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
+        parsed: object = json.loads(text, object_pairs_hook=_unique_keys)
     except (OSError, ValueError, RecursionError) as exc:
         raise _invalid(path, root, _reason(exc)) from exc
     if not isinstance(parsed, dict):
@@ -172,8 +184,14 @@ def _read_manifest(path: Path, *, root: Path) -> dict[str, object]:
     export = _object_field(manifest, "exportConfig", path, root)
     _text_field(export, "exportConfig.resourceId", path, root)
     run = _object_field(manifest, "runInfo", path, root)
-    for key in ("submittedTime", "runId", "startDate", "endDate"):
+    for key in ("submittedTime", "runId"):
         _text_field(run, f"runInfo.{key}", path, root)
+    for key in ("startDate", "endDate"):
+        value = _text_field(run, f"runInfo.{key}", path, root)
+        try:
+            datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise _invalid(path, root, f"runInfo.{key} is not a valid date") from exc
     blob_count = _count_field(manifest, "blobCount", path, root)
     row_count = _count_field(manifest, "dataRowCount", path, root)
     blobs = _blobs(manifest, path, root)
@@ -206,7 +224,8 @@ def _part_path(run_dir: Path, blob_name: str, manifest_path: Path, *, root: Path
         or "\\" in blob_name
         or "\0" in blob_name
         or name in ("", ".", "..")
-        or Path(name).name != name  # a drive letter, where those exist
+        or _DRIVE.match(blob_name)
+        or _DRIVE.match(name)
     ):
         raise _invalid(manifest_path, root, f"unsafe blobName {blob_name!r}")
     return run_dir / name

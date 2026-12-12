@@ -14,7 +14,10 @@ CSV parts and `manifest.json`. Without overwrite, multiple RunIDs remain in a
 period folder; with overwrite, only the latest remains. The manifest
 describes the export and each partition. It includes `exportConfig.resourceId`,
 `runInfo.submittedTime`, `runId`, `startDate` and `endDate`, `blobCount`,
-`dataRowCount`, and each blob's `blobName` and `dataRowCount`.
+`dataRowCount`, and each blob's `blobName` and `dataRowCount`. A key that
+appears twice in any object of the manifest is an error, and
+`runInfo.startDate` and `runInfo.endDate` must be valid ISO 8601 dates or
+times.
 
 Recognize layout recursively: search the given directory for `manifest.json`
 at any depth (one that is not a regular file is an error); each directory
@@ -52,7 +55,8 @@ the snapshot to read.
 The manifest's `blobName` is a storage-container path, for example
 `folder/sample/<run-id>/part0.csv`, not a path relative to the run directory.
 Use only its final file name inside the local run folder. Reject empty names,
-`.`/`..`, separators, absolute paths, and duplicate final names. Thus no
+`.`/`..`, separators, absolute paths, drive letters such as `C:/`, and
+duplicate final names. Thus no
 manifest value is joined as a path and no blob can reach outside its run
 folder. Two listed parts that are the same physical file (a hard link) are
 an error.
