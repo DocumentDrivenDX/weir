@@ -16,8 +16,17 @@ describes the export and each partition. It includes `exportConfig.resourceId`,
 `runInfo.submittedTime`, `runId`, `startDate` and `endDate`, `blobCount`,
 `dataRowCount`, and each blob's `blobName` and `dataRowCount`.
 
+Recognize layout recursively: search the given directory for `manifest.json`
+at any depth; each directory containing one is a run folder, and its parent
+folder's name is the period. CSV or CSV.GZ files directly in the given
+directory are loose files. Any CSV/CSV.GZ elsewhere without a containing
+run manifest is an error naming the file, since silently skipping it would
+omit data. Process Azure runs and loose files together and compare overlap
+between them.
+
 Identify an export by `exportConfig.resourceId`, not its folder name. Group
-runs by export resource ID and period. The newest is the run with the latest
+runs by `(exportConfig.resourceId, period folder name)`, even if same-named
+period folders occur at different paths. The newest is the run with the latest
 `runInfo.submittedTime`. Parse its seven fractional digits exactly: require
 an RFC 3339 UTC timestamp shaped like
 `YYYY-MM-DDTHH:MM:SS.fffffffZ`, split the whole seconds from the fraction,
@@ -49,15 +58,23 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
 
 ## Behaviour
 
-- In Azure layout mode, group by `(exportConfig.resourceId, period
-  directory)`. For each group select the unique latest submitted time, then
+- In Azure layout mode, group by `(exportConfig.resourceId, period folder
+  name)`. For each group select the unique latest submitted time, then
   read every listed part in manifest order. Never glob or infer part names.
+- A source for overlap checks is one selected run together with all of its
+  manifest parts, or one loose file. Rows in separate parts of the same run
+  are within one source and may share provider, subscription and start day;
+  they must not reject each other. Compare keys only between distinct
+  sources. Repeated rows within one loose file also remain valid.
 - `blobCount` must equal the number of manifest blob entries. Each listed
   file must exist, be readable, and contain exactly its declared
   `dataRowCount` data rows (header excluded). The sum of part row counts
   must equal manifest `dataRowCount`. Missing, malformed, unreadable,
   contradictory, or truncated inputs are errors. A broken latest run is an
   error even when an older run is complete.
+- Validate all rows, parts, and overlap before applying the requested
+  `[start, end)` report date filter. A broken part is an error even if all
+  its rows would later be outside the requested days.
 - In loose-file mode (CSV and CSV.GZ directly in one directory), retain
   refusal for overlapping data with a clear error naming both files. The
   report buckets charges by their start day, so compare the set of UTC
@@ -73,13 +90,14 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   contribute the same provider/subscription/start-day data. Loose files have
   no run metadata; compare them using the same identity/day key and refuse
   an ambiguous cross-file overlap.
-- All parsing and validation must finish successfully before any totals are
-  printed. Since CSV reading is streaming, do not retain all `CostRecord`s
-  or a whole export in memory. Keep only the overlap keys (provider,
-  subscription-or-None, start day, and source path) plus per-part row
-  counters; spool validated records to standard-library temporary files,
-  then stream the spool into `totals` only after every check passes. Close
-  and remove spools on success or error.
+- Read CSV parts as streams. Check each part's row count when that part ends,
+  and check overlaps as records are read. No temporary files or full-export
+  buffering are needed; memory for validation holds only overlap keys
+  (provider, subscription-or-None, start day, and source) plus row counters.
+  `AzureProvider.fetch` can raise late, after yielding earlier records. Its
+  docstring must say callers must not use/report figures from an unfinished
+  read. `weir report` must consume the full fetch stream before calling
+  `totals` or printing; if reading raises, it prints no figures.
 - Exact diagnostics (paths shown relative to the input directory):
   - `azure: overlapping charge days in 'older.csv' and 'newer.csv' for Microsoft / synthetic-subscription-1 on 2025-07-01`
   - `azure: invalid manifest 'period/run/manifest.json': <reason>`
@@ -95,10 +113,9 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
 
 | File | Change |
 |---|---|
-| `src/weir/providers/azure.py` | Discover and validate run manifests; select by manifest resource ID, period, and submitted time; safely map part basenames; stream parts and count rows; detect overlap days across selected and loose exports; spool validated rows. |
-| `src/weir/cli.py` | Read all validated spools before printing totals; clean up on all exits; render one-line errors with exit 1 and no stdout figures. |
+| `src/weir/providers/azure.py` | Discover and validate run manifests; select by manifest resource ID, period name, and submitted time; safely map part basenames; stream parts and count rows; detect overlap days across run and loose-file sources. |
 | `tests/test_azure.py` | Synthetic manifests, runs, parts, loose files, streaming and overlap cases. |
-| `tests/test_cli.py` | Report failures emit no partial figures and clean temporary spools. |
+| `tests/test_cli.py` | Report failures emit no partial figures. |
 | `tests/data/azure_manifest_sample.json` | Small hand-written synthetic manifest if a shared fixture helps. |
 
 Do not change `CostRecord`, `focus.py`, `report.py`, other providers, or add
@@ -120,36 +137,42 @@ Add these helpers:
   validate a nonempty storage path and return `run_dir / basename`; reject
   separators in the basename, dot names, absolute paths, and duplicate
   basenames at the manifest validation layer.
-- `_iter_part_records(path: Path) -> Iterator[CostRecord]`: stream the
-  existing FOCUS reader and count rows, raising if actual count differs from
-  the part declaration.
+- `_iter_part_records(path: Path, expected_rows: int) -> Iterator[CostRecord]`:
+  stream the FOCUS reader, track the part's row count, and raise at EOF if
+  actual count differs from the declaration.
 
 Tests: valid manifest; malformed JSON; each required field missing/wrong
 type; unsafe and duplicate basenames; missing part; unreadable part; part
 row count mismatch; blob count mismatch; total row count mismatch. Assert
 errors happen before the helper yields any record.
 
-### Job 2: run selection (`azure.py`, `test_azure.py`)
+### Job 2: run discovery and selection (`azure.py`, `test_azure.py`)
 
 Add:
 
+- `_find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]`: recursively
+  find manifest-containing run directories and CSV/CSV.GZ files outside
+  those run directories and outside the root; return runs and invalid loose
+  paths. Direct-root CSV/CSV.GZ files remain loose inputs.
 - `_parse_submitted_time(value: str) -> tuple[datetime, int]`: enforce UTC
   `...SS.fffffffZ` and return whole seconds plus exact 100 ns fraction.
 - `_select_latest_runs(period_dirs: Iterable[Path]) -> list[Path]`: group
-  parsed run manifests by `(exportConfig.resourceId, period directory)`;
+  parsed run manifests by `(exportConfig.resourceId, parent period name)`;
   select unique maximum submitted time and reject missing/invalid times
   when a group has multiple runs or duplicate maximum times. Single runs
   also require a valid timestamp for consistent validation.
 - `_azure_run_parts(run_dir: Path) -> Iterator[Path]`: yield selected
   manifest parts only, in manifest order, validating manifest counts.
 
-Tests: exact seven-digit ordering including values differing only in the
+Tests: recursive discovery; direct-root loose files; nested CSV without a
+manifest fails with its path; direct-root files and Azure runs are both
+included. Exact seven-digit ordering including values differing only in the
 last digit; same timestamp error; malformed/missing timestamp error; folder
 mtime and RunID lexical order have no effect; separate resource IDs under
-same folder label do not compete; same resource ID under different folder
-labels does compete; separate periods remain independent; latest incomplete
-run errors instead of falling back; listed parts included and unlisted CSV
-ignored.
+same folder label do not compete; same resource ID and same period folder
+name at different paths compete; different period names remain independent;
+latest incomplete run errors instead of falling back; listed parts included
+and unlisted CSV ignored.
 
 ### Job 3: stream and overlap validation (`azure.py`, `test_azure.py`)
 
@@ -158,42 +181,37 @@ Add:
 - `_record_day_key(record: CostRecord) -> tuple[str, str | None, date]`:
   provider, subscription (including `None`), and UTC date of
   `charge_period_start`.
-- `_validate_no_overlaps(sources: Iterable[tuple[Path, Iterable[CostRecord]]]) -> None`:
-  compare keys across distinct source files, including different selected
-  Azure exports; allow repeated rows within one source; report both source
-  paths and the first conflicting key deterministically.
-- `_spool_validated_records(sources: Iterable[tuple[Path, Iterable[CostRecord]]]) -> Iterator[CostRecord]`:
-  stream rows to standard-library temporary files while counting manifest
-  rows and recording overlap keys; yield records from the spool only after
-  all sources pass. Always clean up temporary files.
+- `_iter_sources(run_dirs: Iterable[Path], loose_paths: Iterable[Path], start: datetime, end: datetime) -> Iterator[CostRecord]`:
+  stream each selected run as one source across all its parts and each loose
+  file as its own source; check overlap before applying `[start, end)`
+  filtering. Raise on conflicts and row-count mismatches.
+- `AzureProvider.fetch(self, start: datetime, end: datetime) -> Iterator[CostRecord]`:
+  document that an error can occur late and callers must not use figures
+  from an unfinished read.
 
-Tests: same start day in separate files fails and names both; next-day rows
-pass even if a charge period spans multiple days; `None` subscription rows
-conflict for same provider/day; different subscription/provider passes;
-identical rows within one file both count; overlap across two resource IDs
-fails after run selection; large generated input is processed without
-retaining all records (instrument the stream/spool boundary).
+Tests: same start day in separate sources fails and names both; two parts in
+one run sharing a day pass; next-day rows pass even if a charge period spans
+multiple days; `None` subscription rows conflict for same provider/day;
+different subscription/provider passes; identical rows within one loose file
+both count; overlap across two resource IDs fails after run selection;
+malformed out-of-window part still fails; generated input is processed as
+an iterator without storing `CostRecord`s (only overlap keys are retained).
 
-### Job 4: CLI all-or-nothing reporting (`cli.py`, `test_cli.py`)
+### Job 4: CLI all-or-nothing reporting tests (`test_cli.py` only)
 
-Update:
-
-- `_cmd_report(args: argparse.Namespace) -> int`: consume the validated
-  provider stream fully before calling `totals` or writing stdout; catch
-  input errors, print one diagnostic to stderr, and return 1.
-- `_print_report(records: Iterable[CostRecord], format: str) -> None`:
-  calculate and print the selected format only after validation completed.
-
+The current `_cmd_report(args: argparse.Namespace) -> int` already consumes
+`list(provider.fetch(...))` inside its error handler before calling
+`totals` or printing. Keep that behavior; no `cli.py` change is needed.
 Tests: a bad later part after a readable first part returns 1 with exact
 stderr and empty stdout; overlap errors have empty stdout; valid report keeps
-current CSV and table behavior; temporary spools are removed on success and
-failure. Run the focused Azure and CLI tests while working, then `make check`
-before commit.
+current CSV and table behavior. Run the focused Azure and CLI tests while
+working, then `make check` before commit.
 
 ## Done when
 
 Azure layout reads only the unique newest run by manifest submission time;
-every selected manifest and part is complete and validated; loose and
-cross-export overlap checks use report start-day identity; duplicates within
-one file remain; all errors yield no figures; `make check` passes; and no
-real account data or identifiers are present.
+every selected manifest and part is complete and validated; overlap checks
+compare only between run/file sources using report start-day identity;
+duplicates across parts of one run and within one loose file remain; all
+errors yield no figures; `make check` passes; and no real account data or
+identifiers are present.
