@@ -16,6 +16,10 @@ contains corrected fields/quantity. A correction can be only a retraction.
 Original rows are typically available within 12 hours, but this promise does
 not cover corrections or new workspaces.
 
+The documentation does not say whether a retraction reuses its original
+`record_id`. The query assigns each input row a synthetic `row_id` and counts
+price matches by that value, so it handles either record ID behavior.
+
 [`system.billing.list_prices`](https://docs.databricks.com/gcp/en/admin/system-tables/pricing)
 has timestamp `price_start_time` and `price_end_time`, `account_id`, `sku_name`,
 `cloud`, `currency_code`, `usage_unit`, and struct `pricing`. Its
@@ -52,7 +56,8 @@ does not depend on the client ([date_format](https://docs.databricks.com/aws/en/
 
 Set `first_day` and exclusive `end_day`, then run the statements in order in
 one Databricks SQL session. Save the final result as `result.csv` in a fresh
-folder. The query returns one row per UTC day, workspace, product and currency;
+folder. The query returns one row per UTC day, workspace, product, usage unit,
+currency and effective list price;
 `result_rows`, `first_day`, `end_day` and the query's UTC run time are repeated
 on every row. Do not filter out rows with a nonzero refusal count.
 
@@ -68,9 +73,12 @@ WITH matches AS (
     lp.usage_unit, lp.currency_code, lp.pricing.effective_list.default AS list_price,
     u.usage_quantity,
     COUNT(lp.pricing.effective_list.default) OVER (
-      PARTITION BY u.account_id, u.record_id
+      PARTITION BY u.row_id
     ) AS price_matches
-  FROM system.billing.usage u
+  FROM (
+    SELECT monotonically_increasing_id() AS row_id, *
+    FROM system.billing.usage
+  ) u
   LEFT JOIN system.billing.list_prices lp
     ON u.account_id = lp.account_id
     AND u.cloud = lp.cloud

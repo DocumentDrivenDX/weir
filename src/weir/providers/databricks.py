@@ -214,9 +214,7 @@ def _number(value: str, field: str) -> Decimal:
     if not value or len(value) > 100:
         raise ValueError(f"invalid {field}")
     number = Decimal(value)
-    if not number.is_finite():
-        raise ValueError(f"{field} must be finite")
-    return decimal_amount(number, field) if field == "list_price" else number
+    return decimal_amount(number, field)
 
 
 def _days(first: date, after: date) -> Iterator[date]:

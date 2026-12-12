@@ -127,7 +127,11 @@ def _print_table(result: list[CostTotal]) -> None:
 
     def line(cells: list[str]) -> str:
         parts = [
-            cell.rjust(widths[index]) if index in money_columns else cell.ljust(widths[index])
+            cell.rjust(widths[index])
+            if index in money_columns
+            else cell
+            if index == len(cells) - 1
+            else cell.ljust(widths[index])
             for index, cell in enumerate(cells)
         ]
         return "  ".join(parts)
@@ -225,7 +229,7 @@ def _fetch_all(sources: list[_Source], start: datetime, end: datetime) -> Iterat
     if has_databricks and has_azure_databricks:
         for source in sources:
             if isinstance(source, databricks.DatabricksProvider):
-                source.notes.append("Azure's bill already holds these Azure Databricks costs.")
+                source.notes.append("Azure's bill may already hold these Azure Databricks costs.")
 
 
 def _cmd_report(args: argparse.Namespace) -> int:

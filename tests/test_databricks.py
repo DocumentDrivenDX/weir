@@ -178,6 +178,12 @@ def test_refuses_huge_price_exponent(tmp_path: Path) -> None:
         list(DatabricksProvider(tmp_path).fetch(*window()))
 
 
+def test_refuses_huge_usage_quantity(tmp_path: Path) -> None:
+    run(tmp_path / "one", [data_row("2025-07-01", "1", "1e999999")])
+    with pytest.raises(ValueError, match="usage_quantity is out of range"):
+        list(DatabricksProvider(tmp_path).fetch(*window()))
+
+
 def test_finds_nested_runs_and_refuses_stray_csv(tmp_path: Path) -> None:
     run(
         tmp_path / "2025" / "aug",

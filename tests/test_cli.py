@@ -21,7 +21,7 @@ SAMPLE_DIR = Path(__file__).parent / "data"
 # EUR 2.00/2.00 and USD (25.00-5.00)/(21.00-5.00) = 20.00/16.00.
 EXPECTED_SAMPLE_TABLE = (
     "DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE  "
-    "BASIS \n"
+    "BASIS\n"
     "2025-07-01  Microsoft  -                                     EUR         2.00       2.00  "
     "billed\n"
     "2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00  "
@@ -180,7 +180,7 @@ def test_billed_and_list_totals_stay_separate_and_note_azure_overlap(
     captured = capsys.readouterr()
     assert "TOTAL USD  5.00  4.00" in captured.out
     assert "TOTAL LIST USD  1.00  1.00" in captured.out
-    assert "Azure's bill already holds these Azure Databricks costs." in captured.err
+    assert "Azure's bill may already hold these Azure Databricks costs." in captured.err
     assert "weir: USD billed 5.00 is over the budget of 0.50" in captured.err
     assert "weir: USD list prices 1.00 is over the budget of 0.50" in captured.err
 

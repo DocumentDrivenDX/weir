@@ -10,9 +10,9 @@ period), `weir report` totals them by day, provider, sub-account and currency,
 and overlapping charge days across sources are refused so nothing counts twice.
 The GCP connector reads CSV exports of the BigQuery FOCUS view and checks each
 export run against the manifest its query writes. The Anthropic and OpenAI
-connectors read saved cost report responses, one folder per report. `weir
-providers` lists all five; Databricks is still a stub that raises
-`NotImplementedError`. Tests pass under `make check`; `weir report --budget`
+connectors read saved cost report responses, one folder per report. The
+Databricks connector reads saved usage and list-price query results. `weir
+providers` lists all five. Tests pass under `make check`; `weir report --budget`
 exits with code 3 when a currency's billed-cost or list-price total is over its limit.
 
 ## First connector: Azure, from FOCUS CSV exports

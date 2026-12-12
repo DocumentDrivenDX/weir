@@ -38,21 +38,26 @@ uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data
 
 `--azure-dir`, `--gcp-dir`, `--databricks-dir`, `--anthropic-dir` and `--openai-dir` (or their
 environment variables) can be given together; the report then holds each of
-those providers. Each currency's total covers every provider.
+those providers. Billed totals combine billed costs only; list-price totals are
+kept separate by currency and basis.
 
 ```
-DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE
-2025-07-01  Microsoft  -                                     EUR         2.00       2.00
-2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00
-2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00
+DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE  BASIS
+2025-07-01  Microsoft  -                                     EUR         2.00       2.00  billed
+2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00  billed
+2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00  billed
 
 TOTAL EUR  2.00  2.00
 TOTAL USD  20.00  16.00
 ```
 
 Amounts are printed exactly as summed, never rounded and never as float.
-`--format csv` writes the same rows as CSV with a `day,provider,account,currency,billed,effective`
-header and no total lines.
+`--format csv` writes the same rows as CSV with a
+`day,provider,account,currency,billed,effective,basis` header and no total
+lines. Databricks list prices appear with `basis=list` and have a separate
+`TOTAL LIST <currency>` line in table output. When Azure Databricks usage and
+Databricks list prices both appear, Azure's invoice may already include that
+usage.
 
 `--budget CURRENCY=AMOUNT` sets a spending limit for one currency over the
 window. Billed-cost and list-price totals are each compared with that limit;
