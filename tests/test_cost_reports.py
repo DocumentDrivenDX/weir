@@ -272,13 +272,19 @@ def test_bad_run_folders_are_refused(
         _read(tmp_path)
 
 
-def test_links_and_folders_without_runs_are_refused(tmp_path: Path) -> None:
+def test_linked_runs_are_read_and_still_count_once(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
     with pytest.raises(ValueError, match="no run folder"):
-        _read(tmp_path)
-    _run(tmp_path / "a", [_claude_bucket(1)])
-    (tmp_path / "b").symlink_to(tmp_path / "a")
-    with pytest.raises(ValueError, match="'b' is a symbolic link"):
-        _read(tmp_path)
+        _read(root)
+
+    _run(tmp_path / "elsewhere", [_claude_bucket(1, _claude())])
+    (root / "a").symlink_to(tmp_path / "elsewhere")
+    assert len(_read(root)) == 1
+
+    (root / "b").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(ValueError, match="runs 'a' and 'b' both cover 2025-07-01"):
+        _read(root)
 
 
 def test_requires_a_folder() -> None:

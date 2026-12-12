@@ -18,7 +18,7 @@ Anthropic, `GET /v1/organizations/cost_report`
   when `has_more` is false). A bucket is `starting_at` (inclusive),
   `ending_at` (exclusive) and `results`, one bucket per day "including
   intervals with no costs (their `results` list is empty)".
-- `amount` is a decimal **string in cents**: `"123.45"` in `USD` is $1.23.
+- `amount` is a decimal **string in cents**: `"123.45"` in `USD` is $1.2345.
   `currency` is "currently always `USD`".
 - Buckets are daily (`1d` only), snapped to the start of the day in UTC.
   `limit` counts buckets: default 7, at most 31.
@@ -46,7 +46,7 @@ OpenAI, `GET /v1/organization/costs`
 
 | Open point | Weir |
 |---|---|
-| OpenAI: no page says in so many words that `value` is not in cents | reads it as the currency's own unit, as above; check one day against the console |
+| OpenAI: the reference page gives no unit for `value`; only the SDK type does | reads it as the currency's own unit, as above |
 | OpenAI: time zone and alignment of buckets | a bucket that is not exactly one UTC day is refused |
 | OpenAI: whether days without cost are returned, and in what order | buckets must be consecutive days, oldest first; a gap is refused |
 | OpenAI: the current day, late or revised figures | a bucket not over when fetched is refused |
@@ -74,13 +74,17 @@ Folders:
   folder is one with `fetched-at.txt` or a `*.json` file.
 - Refused: no run; a run without `fetched-at.txt` or without pages; any other
   `*.json` name; page numbers that do not run 1, 2, 3 with none missing or
-  repeated; any symbolic link; the same folder for two providers. Files of
-  other kinds are ignored.
+  repeated; the same folder for two providers. Files of other kinds are
+  ignored.
+- Symbolic links are followed; a run reached twice is refused like any
+  repeated day.
 
 Pages:
 - Every page but the last has `has_more` true and a non-empty `next_page`; the
   last has `has_more` false and `next_page` null. So a missing first, middle or
-  last page is refused.
+  last page is refused. That holds only while the files keep their names:
+  renaming `page-2` and `page-3` to `page-1` and `page-2` silently drops the
+  first days.
 - Buckets follow each other day by day within and across pages. Each is exactly
   one UTC day and ends no later than `fetched-at.txt`.
 - A bucket with empty `results` adds nothing but is a covered day. A sole page

@@ -207,8 +207,8 @@ has been tried against a real response.
   Anthropic does not say when it is final. Fetch again later.
 - Anthropic leaves Priority Tier costs out of the report. Its cost report is a
   legacy endpoint; responses of the newer analytics endpoint are not read.
-- OpenAI amounts are read as dollars (for `usd`), not cents. Its pages do not
-  say so outright: compare one day with its console.
+- OpenAI amounts are read as dollars (for `usd`), not cents. Its SDK says the
+  value is in its currency; the reference page gives no unit.
 - Without the grouping, or for Anthropic's default workspace, `ACCOUNT` is `-`.
 - A report of costs is not an invoice; billed and effective show the same
   amount.

@@ -214,14 +214,10 @@ def _find_runs(root: Path) -> list[_Run]:
         raise error  # ``os.walk`` would otherwise skip what it cannot list.
 
     runs: list[_Run] = []
-    for current, subdirs, files in os.walk(root, onerror=fail):
+    # Links are followed, or a run that is only linked would be left out unsaid.
+    for current, subdirs, files in os.walk(root, onerror=fail, followlinks=True):
         folder = Path(current)
         subdirs.sort()
-        for name in sorted([*subdirs, *files]):
-            if (folder / name).is_symlink():
-                raise ValueError(
-                    f"'{relative(folder / name, root)}' is a symbolic link; links are not read"
-                )
         if _FETCHED_AT in files or any(name.endswith(".json") for name in files):
             runs.append(_read_run(root, folder, sorted(files)))
     if not runs:
