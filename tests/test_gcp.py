@@ -39,12 +39,14 @@ def _row(
     )
 
 
+def _fingerprint(values: list[str]) -> int:
+    framed = "".join(f"{len(value.encode())}:{value}" for value in values)
+    return int(hashlib.sha256(framed.encode()).hexdigest()[:15], 16)
+
+
 def _checksum(rows: tuple[str, ...]) -> int:
     """The export query's checksum, for rows whose fields need no quoting."""
-    return sum(
-        int(hashlib.sha256("\x1f".join(row.split(",")).encode()).hexdigest()[:15], 16)
-        for row in rows
-    )
+    return sum(_fingerprint(row.split(",")) for row in rows)
 
 
 def _csv(path: Path, *rows: str, header: str = HEADER) -> Path:
@@ -117,8 +119,7 @@ def test_checksum_covers_quoted_text_as_it_was_before_quoting(tmp_path: Path) ->
     _csv(tmp_path / "data.csv", written)
     values = _row(service="x").split(",")
     values[2] = 'Storage, "cold"\nand more'
-    digest = hashlib.sha256("\x1f".join(values).encode()).hexdigest()
-    _manifest(tmp_path, written, checksum=str(int(digest[:15], 16)))
+    _manifest(tmp_path, written, checksum=str(_fingerprint(values)))
 
     assert _read(tmp_path)[0].service_name == values[2]
 
@@ -165,6 +166,43 @@ def test_a_part_replaced_by_a_copy_of_another_is_refused(tmp_path: Path, line_en
         tmp_path,
         "gcp: run '.' does not match its manifest's checksum; download its files again",
     )
+
+
+def test_a_separator_inside_a_field_cannot_move_values_between_fields(tmp_path: Path) -> None:
+    """A review's case: joined with a separator, both rows read as the same text."""
+    start, end = "2025-07-01T00:00:00.000000Z", "2025-07-01T01:00:00.000000Z"
+    cheap = [start, end, "10", "10", "USD", "project-a"]
+    dear = [start, end, "30", "30", "USD", "project-a"]
+    head = "billing-a,Google Cloud"
+    exported = ",".join([head, "\x1f".join(["svc", *dear, "r"]), *cheap, ""])
+    changed = ",".join([head, "svc", *dear, "\x1f".join(["r", *cheap, ""])])
+    _csv(tmp_path / "data.csv", changed)
+    _manifest(tmp_path, exported)
+
+    with pytest.raises(ValueError, match="checksum"):
+        _read(tmp_path)
+
+
+def test_checksum_of_a_fixed_row(tmp_path: Path) -> None:
+    """Worked out by hand from the SQL in the README; NOT run in BigQuery.
+
+    Each field is its length in UTF-8 bytes, ``:``, then the field, and a blank
+    one is ``0:``. For the row below the SQL hashes these bytes (``é`` is two)::
+
+        9:billing-a12:Google Cloud5:Café27:2025-07-01T00:00:00.000000Z
+        27:2025-07-01T01:00:00.000000Z3:1.52:-13:USD9:project-a0:
+
+    (one line, no break). ``sha256sum`` of them starts ``71fff1ba4691004``,
+    which as ``CAST('0x...' AS INT64)`` is the number below.
+    """
+    row = (
+        "billing-a,Google Cloud,Café,2025-07-01T00:00:00.000000Z,"
+        "2025-07-01T01:00:00.000000Z,1.5,-1,USD,project-a,"
+    )
+    _csv(tmp_path / "data.csv", row)
+    _manifest(tmp_path, row, checksum=str(0x71FFF1BA4691004))
+
+    assert len(_read(tmp_path)) == 1
 
 
 @pytest.mark.parametrize(
@@ -360,8 +398,10 @@ def test_the_documented_query_writes_what_the_reader_checks() -> None:
 
     table = sql.split("CREATE TEMP TABLE weir_rows AS")[1].split("\nFROM ")[0]
     assert tuple(re.findall(r"AS (\w+),?$", table, re.MULTILINE)) == COLUMNS
-    hashed = sql.split("ARRAY_TO_STRING([")[1].split("]")[0]
-    assert tuple(re.findall(r"\w+", hashed)) == COLUMNS
+    assert "CONCAT(CAST(BYTE_LENGTH(v) AS STRING), ':', v)" in sql
+    assert tuple(re.findall(r"weir_field\((\w+)\)", sql.split("SHA256(")[1])) == COLUMNS
+    # The start times are checked on the snapshot, not by a second read of the table.
+    assert sql.count("FROM `PROJECT.DATASET.") == 1
     assert table.count("IFNULL(") == len(COLUMNS)
     assert table.count("'%Y-%m-%dT%H:%M:%E6SZ'") == 2
     assert table.count("AS STRING)") == 2  # both costs

@@ -208,8 +208,10 @@ def _check_header(header: Sequence[str]) -> None:
 
 def _fingerprint(values: Sequence[str]) -> int:
     """What one row adds to a checksum, as the export query computes it in SQL."""
-    digest = hashlib.sha256("\x1f".join(values).encode()).hexdigest()
-    return int(digest[:15], 16)
+    # Each value's length in bytes goes before it, so no text inside a value can
+    # be read as the start of the next one.
+    framed = b"".join(b"%d:%s" % (len(raw), raw) for raw in (value.encode() for value in values))
+    return int(hashlib.sha256(framed).hexdigest()[:15], 16)
 
 
 def _iter_file(path: Path, run: _Run, root: Path) -> Iterator[tuple[CostRecord, int]]:

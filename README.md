@@ -64,10 +64,9 @@ DECLARE account STRING DEFAULT 'BILLING_ACCOUNT_ID';
 DECLARE first_day DATE DEFAULT DATE '2025-07-01';
 DECLARE end_day DATE DEFAULT DATE '2025-08-01';  -- not exported
 
-ASSERT NOT EXISTS (
-  SELECT 1 FROM `PROJECT.DATASET.gcp_billing_export_focus_BILLING_ACCOUNT_ID`
-  WHERE ChargePeriodStart IS NULL
-) AS 'rows without ChargePeriodStart would be left out';
+CREATE TEMP FUNCTION weir_field(v STRING) AS (
+  CONCAT(CAST(BYTE_LENGTH(v) AS STRING), ':', v)  -- length first: unambiguous
+);
 
 CREATE TEMP TABLE weir_rows AS
 SELECT
@@ -84,8 +83,12 @@ SELECT
   IFNULL(SubAccountId, '') AS SubAccountId,
   IFNULL(ResourceId, '') AS ResourceId
 FROM `PROJECT.DATASET.gcp_billing_export_focus_BILLING_ACCOUNT_ID`
-WHERE ChargePeriodStart >= TIMESTAMP(first_day)
-  AND ChargePeriodStart < TIMESTAMP(end_day);
+WHERE (ChargePeriodStart >= TIMESTAMP(first_day)
+    AND ChargePeriodStart < TIMESTAMP(end_day))
+  OR ChargePeriodStart IS NULL;
+
+ASSERT NOT EXISTS (SELECT 1 FROM weir_rows WHERE ChargePeriodStart = '')
+  AS 'rows without ChargePeriodStart belong to no day';
 
 EXPORT DATA OPTIONS (
   uri = 'gs://BUCKET/weir/RUN/data-*.csv',
@@ -103,11 +106,13 @@ SELECT
   CAST(first_day AS STRING) AS first_day,
   CAST(end_day AS STRING) AS end_day,
   CAST(COUNT(*) AS STRING) AS row_count,
-  CAST(IFNULL(SUM(CAST(CAST(CONCAT('0x', SUBSTR(TO_HEX(SHA256(ARRAY_TO_STRING([
-    BillingAccountId, ProviderName, ServiceName, ChargePeriodStart,
-    ChargePeriodEnd, BilledCost, EffectiveCost, BillingCurrency, SubAccountId,
-    ResourceId
-  ], '\x1F'))), 1, 15)) AS INT64) AS NUMERIC)), 0) AS STRING) AS checksum
+  CAST(IFNULL(SUM(CAST(CAST(CONCAT('0x', SUBSTR(TO_HEX(SHA256(CONCAT(
+    weir_field(BillingAccountId), weir_field(ProviderName),
+    weir_field(ServiceName), weir_field(ChargePeriodStart),
+    weir_field(ChargePeriodEnd), weir_field(BilledCost),
+    weir_field(EffectiveCost), weir_field(BillingCurrency),
+    weir_field(SubAccountId), weir_field(ResourceId)
+  ))), 1, 15)) AS INT64) AS NUMERIC)), 0) AS STRING) AS checksum
 FROM weir_rows;
 ```
 

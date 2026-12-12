@@ -455,7 +455,8 @@ def write_gcp_export(directory: Path, provider: str = "Google Cloud") -> Path:
     (directory / "data-000000000000.csv").write_text(
         ",".join(COLUMNS) + "\n" + ",".join(values) + "\n", encoding="utf-8"
     )
-    checksum = int(hashlib.sha256("\x1f".join(values).encode()).hexdigest()[:15], 16)
+    framed = "".join(f"{len(value.encode())}:{value}" for value in values)
+    checksum = int(hashlib.sha256(framed.encode()).hexdigest()[:15], 16)
     manifest = {
         "billing_account_id": "billing-a",
         "first_day": "2025-07-01",
