@@ -250,6 +250,9 @@ def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
     A run folder is any directory holding a manifest. The second list is the
     CSV and CSV.GZ files below ``root`` that no run folder contains; files
     directly in ``root`` are loose exports and are in neither list.
+
+    Any symbolic link below ``root`` is an error: a link can bring in the same
+    data twice, or point at nothing. ``root`` itself may be a link.
     """
 
     def fail(error: OSError) -> None:
@@ -258,18 +261,15 @@ def _find_run_dirs(root: Path) -> tuple[list[Path], list[Path]]:
     runs: list[Path] = []
     strays: list[Path] = []
     inside_run: set[Path] = set()
-    seen: set[tuple[int, int]] = set()
-    # Links are followed, so that linked exports are not silently left out.
-    for current, subdirs, files in os.walk(root, onerror=fail, followlinks=True):
+    for current, subdirs, files in os.walk(root, onerror=fail):
         directory = Path(current)
-        status = directory.stat()
-        identity = (status.st_dev, status.st_ino)
-        if identity in seen:
-            raise ValueError(
-                f"azure: directory '{_relative(directory, root)}' is reached twice through links"
-            )
-        seen.add(identity)
         subdirs.sort()  # walk, and so report, in a stable order
+        for name in sorted([*subdirs, *files]):
+            if (directory / name).is_symlink():
+                raise ValueError(
+                    f"azure: '{_relative(directory / name, root)}' is a symbolic link; "
+                    "links are not read"
+                )
         if _MANIFEST in files:
             runs.append(directory)
         if _MANIFEST in files or (directory != root and directory.parent in inside_run):
@@ -342,8 +342,8 @@ def _azure_run_parts(
     """Yield the parts a run's manifest lists, in manifest order.
 
     Nothing is yielded unless the manifest is valid and every part it lists
-    exists. ``manifest`` is the already validated manifest, if the caller has
-    read it.
+    exists and is a different file from the others. ``manifest`` is the
+    already validated manifest, if the caller has read it.
     """
     path = run_dir / _MANIFEST
     if manifest is None:
@@ -352,9 +352,18 @@ def _azure_run_parts(
         _part_path(run_dir, blob_name, path, root=root)
         for blob_name, _ in _blobs(manifest, path, root)
     ]
+    files: dict[tuple[int, int], Path] = {}
     for part in parts:
-        if not part.exists():
-            raise _missing_part(part, root)
+        try:
+            status = part.stat()
+        except FileNotFoundError as exc:
+            raise _missing_part(part, root) from exc
+        other = files.setdefault((status.st_dev, status.st_ino), part)
+        if other != part:  # hard links, or names the filesystem treats as one
+            raise ValueError(
+                f"azure: parts '{_relative(other, root)}' and '{_relative(part, root)}' "
+                f"listed by '{_relative(path, root)}' are the same file"
+            )
     yield from parts
 
 

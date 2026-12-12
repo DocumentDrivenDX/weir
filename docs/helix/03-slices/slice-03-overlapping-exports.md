@@ -21,7 +21,10 @@ at any depth; each directory containing one is a run folder, and its parent
 folder's name is the period. CSV or CSV.GZ files directly in the given
 directory are loose files. Any CSV/CSV.GZ elsewhere without a containing
 run manifest is an error naming the file, since silently skipping it would
-omit data. Process Azure runs and loose files together and compare overlap
+omit data. Any symbolic link below the given directory, to a file or a
+folder, dangling ones included, is an error naming it: a link can bring the
+same data in twice or point at nothing. The given directory itself may be a
+link. Process Azure runs and loose files together and compare overlap
 between them.
 
 Identify an export by `exportConfig.resourceId`, not its folder name. Group
@@ -50,7 +53,8 @@ The manifest's `blobName` is a storage-container path, for example
 Use only its final file name inside the local run folder. Reject empty names,
 `.`/`..`, separators, absolute paths, and duplicate final names. Thus no
 manifest value is joined as a path and no blob can reach outside its run
-folder.
+folder. Two listed parts that are the same physical file (a hard link) are
+an error.
 
 Sources: [Azure export folder layout and overwrite behavior](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports#how-are-the-exported-files-organized-in-the-blob-storage-folders),
 [manifest example and partition contents](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports#manifest-file),
@@ -108,6 +112,8 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   - `azure: cannot read part 'period/run/part0.csv': <reason>`
   - `azure: run 'period/run' has missing or invalid submittedTime`
   - `azure: runs 'period/run-a' and 'period/run-b' have the same submittedTime`
+  - `azure: 'period/run/part0.csv' is a symbolic link; links are not read`
+  - `azure: parts 'period/run/part0.csv' and 'period/run/part1.csv' listed by 'period/run/manifest.json' are the same file`
 
 ## Files
 

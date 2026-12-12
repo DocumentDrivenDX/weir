@@ -351,17 +351,42 @@ def test_root_that_is_a_run_folder_is_a_run(tmp_path: Path) -> None:
     assert _select_latest_runs([tmp_path], root=tmp_path) == [tmp_path]
 
 
-def test_find_run_dirs_follows_links_but_not_twice(tmp_path: Path) -> None:
-    root = tmp_path / "root"
-    root.mkdir()
-    _save(tmp_path / "elsewhere/run", _manifest())
-    os.symlink(tmp_path / "elsewhere", root / "period", target_is_directory=True)
+@pytest.mark.parametrize(
+    ("link", "target"),
+    [
+        ("period/linked-run", "period/run"),  # a folder
+        ("period/run/part1.csv", "period/run/part0.csv"),  # a listed part
+        ("loose.csv", "period/run/part0.csv"),  # a loose file
+        ("period/notes.txt", "period/run/part0.csv"),  # any file
+        ("period/gone", "nowhere"),  # dangling
+        ("period/run/gone.csv", "nowhere"),
+    ],
+)
+def test_links_below_the_input_folder_are_refused(tmp_path: Path, link: str, target: str) -> None:
+    _run(tmp_path / "period/run", [_row()])
+    os.symlink(tmp_path / target, tmp_path / link)
 
-    assert _find_run_dirs(root) == ([root / "period/run"], [])
+    with _fails(f"azure: '{link}' is a symbolic link; links are not read"):
+        _fetch(tmp_path)
 
-    os.symlink(root, root / "period/run/loop", target_is_directory=True)
-    with pytest.raises(ValueError, match="is reached twice through links"):
-        _find_run_dirs(root)
+
+def test_the_input_folder_may_be_a_link(tmp_path: Path) -> None:
+    _run(tmp_path / "real/period/run", [_row()])
+    os.symlink(tmp_path / "real", tmp_path / "exports", target_is_directory=True)
+
+    assert len(_fetch(tmp_path / "exports")) == 1
+
+
+def test_two_part_names_for_one_file_are_refused(tmp_path: Path) -> None:
+    run = _run(tmp_path / "period/run", [_row()], [_row()])
+    (run / "part1.csv").unlink()
+    os.link(run / "part0.csv", run / "part1.csv")
+
+    with _fails(
+        "azure: parts 'period/run/part0.csv' and 'period/run/part1.csv' "
+        "listed by 'period/run/manifest.json' are the same file"
+    ):
+        _fetch(tmp_path)
 
 
 def test_find_run_dirs_needs_a_directory(tmp_path: Path) -> None:
