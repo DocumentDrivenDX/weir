@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal, localcontext
+from pathlib import Path
 
 from weir import __version__
 from weir.providers import registry
+from weir.providers.azure import AzureProvider
+from weir.report import CostTotal, totals
 
 
 def _cmd_providers(_args: argparse.Namespace) -> int:
@@ -14,6 +21,111 @@ def _cmd_providers(_args: argparse.Namespace) -> int:
     width = max(len(name) for name in providers)
     for name, provider in sorted(providers.items()):
         print(f"{name:<{width}}  {provider.source}")
+    return 0
+
+
+def _utc_day(text: str) -> datetime:
+    """Parse a ``YYYY-MM-DD`` date as midnight UTC."""
+    try:
+        day = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid date {text!r}, expected YYYY-MM-DD") from exc
+    return day.replace(tzinfo=UTC)
+
+
+def _money(amount: Decimal) -> str:
+    """An amount exactly as written: never rounded, never a float."""
+    return format(amount, "f")
+
+
+def _print_table(result: list[CostTotal]) -> None:
+    headers = ["DAY", "PROVIDER", "ACCOUNT", "CURRENCY", "BILLED", "EFFECTIVE"]
+    rows = [
+        [
+            total.day.isoformat(),
+            total.provider_name,
+            total.sub_account_id or "-",
+            total.billing_currency,
+            _money(total.billed_cost),
+            _money(total.effective_cost),
+        ]
+        for total in result
+    ]
+    money_columns = {4, 5}
+    widths = [
+        max(len(headers[index]), *(len(row[index]) for row in rows))
+        for index in range(len(headers))
+    ]
+
+    def line(cells: list[str]) -> str:
+        parts = [
+            cell.rjust(widths[index]) if index in money_columns else cell.ljust(widths[index])
+            for index, cell in enumerate(cells)
+        ]
+        return "  ".join(parts)
+
+    print(line(headers))
+    for row in rows:
+        print(line(row))
+
+    print()
+    currency_totals: dict[str, tuple[Decimal, Decimal]] = {}
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for total in result:
+            billed, effective = currency_totals.get(
+                total.billing_currency, (Decimal(0), Decimal(0))
+            )
+            currency_totals[total.billing_currency] = (
+                billed + total.billed_cost,
+                effective + total.effective_cost,
+            )
+    for currency in sorted(currency_totals):
+        billed, effective = currency_totals[currency]
+        print(f"TOTAL {currency}  {_money(billed)}  {_money(effective)}")
+
+
+def _print_csv(result: list[CostTotal]) -> None:
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["day", "provider", "account", "currency", "billed", "effective"])
+    for total in result:
+        writer.writerow(
+            [
+                total.day.isoformat(),
+                total.provider_name,
+                total.sub_account_id or "",
+                total.billing_currency,
+                _money(total.billed_cost),
+                _money(total.effective_cost),
+            ]
+        )
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    start: datetime = args.start
+    end: datetime = args.end
+    if end <= start:
+        args.parser.error("--to must be after --from")
+
+    directory = Path(args.azure_dir) if args.azure_dir else None
+    provider = AzureProvider(directory)
+    try:
+        records = list(provider.fetch(start, end))
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"weir: {exc}", file=sys.stderr)
+        return 1
+
+    if not records:
+        print(f"No costs found from {start:%Y-%m-%d} to {end:%Y-%m-%d}.", file=sys.stderr)
+        if args.format == "csv":
+            _print_csv([])
+        return 0
+
+    result = totals(records)
+    if args.format == "csv":
+        _print_csv(result)
+    else:
+        _print_table(result)
     return 0
 
 
@@ -27,6 +139,37 @@ def build_parser() -> argparse.ArgumentParser:
 
     providers = sub.add_parser("providers", help="list the billing sources Weir can read")
     providers.set_defaults(func=_cmd_providers)
+
+    report = sub.add_parser("report", help="total costs by provider, sub-account, day and currency")
+    report.add_argument(
+        "--from",
+        dest="start",
+        required=True,
+        type=_utc_day,
+        metavar="YYYY-MM-DD",
+        help="first day included, as midnight UTC",
+    )
+    report.add_argument(
+        "--to",
+        dest="end",
+        required=True,
+        type=_utc_day,
+        metavar="YYYY-MM-DD",
+        help="first day NOT included, as midnight UTC",
+    )
+    report.add_argument(
+        "--azure-dir",
+        default=None,
+        metavar="DIR",
+        help="directory of FOCUS CSV exports; defaults to WEIR_AZURE_FOCUS_DIR",
+    )
+    report.add_argument(
+        "--format",
+        choices=("table", "csv"),
+        default="table",
+        help="output format (default: table)",
+    )
+    report.set_defaults(func=_cmd_report, parser=report)
 
     return parser
 

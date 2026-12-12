@@ -25,6 +25,29 @@ CSV reader are implemented; the other connectors remain stubs.
 `WEIR_AZURE_FOCUS_DIR` (or an explicitly supplied directory); the other
 connectors are stubs that name their source.
 
+## Report
+
+`weir report` totals cost records by day, provider, sub-account and billing
+currency over a half-open date window (`--to` is not included):
+
+```sh
+uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data
+```
+
+```
+DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE
+2025-07-01  Microsoft  -                                     EUR         2.00       2.00
+2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00
+2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00
+
+TOTAL EUR  2.00  2.00
+TOTAL USD  20.00  16.00
+```
+
+Amounts are printed exactly as summed, never rounded and never as float.
+`--format csv` writes the same rows as CSV with a `day,provider,account,currency,billed,effective`
+header and no total lines.
+
 ## Design
 
 Every connector yields `weir.model.CostRecord`, whose columns follow the
