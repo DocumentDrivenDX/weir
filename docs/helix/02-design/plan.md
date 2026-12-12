@@ -9,10 +9,10 @@ plain, plus validated manifest runs selecting the newest run per export and
 period), `weir report` totals them by day, provider, sub-account and currency,
 and overlapping charge days across sources are refused so nothing counts twice.
 The GCP connector reads CSV exports of the BigQuery FOCUS view and checks each
-export run against the manifest its query writes. `weir providers` lists all five; Databricks, Anthropic and
-OpenAI are still stubs that raise `NotImplementedError`. Tests pass under
-`make check`;
-no budget support yet.
+export run against the manifest its query writes. The Anthropic and OpenAI
+connectors read saved cost report responses, one folder per report. `weir
+providers` lists all five; Databricks is still a stub that raises
+`NotImplementedError`. Tests pass under `make check`; no budget support yet.
 
 ## First connector: Azure, from FOCUS CSV exports
 
@@ -24,8 +24,8 @@ Why this one:
   No SDK, no account, no network.
 - The parser (`weir.focus`) is shared: the GCP FOCUS view and any FOCUS file
   from another vendor reuse it. One slice unlocks two connectors.
-- The other four need live API or SQL access to verify, or invent more
-  mapping (Databricks, Anthropic, OpenAI).
+- The others need live API or SQL access to verify, or invent more mapping
+  (Databricks, Anthropic, OpenAI).
 
 ### Later read-only access (do not request now)
 
@@ -49,8 +49,12 @@ documentation as remembered; verify before use.)**
    **built**, not yet tried on a real export
    ([spec](../03-slices/slice-04-gcp-focus-csv.md)).
 5. Blob download for Azure behind an optional extra (R4).
-6. Anthropic cost report connector from recorded JSON responses (R8).
-7. OpenAI costs connector from recorded JSON responses (R8).
+6. Anthropic cost report connector from recorded JSON responses (R8) —
+   **built**, not yet tried on a real response
+   ([spec](../03-slices/slice-06-llm-cost-reports.md)). It reads the analytics
+   cost report, and the legacy one for older days.
+7. OpenAI costs connector from recorded JSON responses (R8) — **built**, not
+   yet tried on a real response (same spec).
 8. Budgets with exit code (R7); Databricks from recorded query results (R9).
 
 ## Housekeeping found

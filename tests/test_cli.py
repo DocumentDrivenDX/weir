@@ -39,6 +39,8 @@ EXPECTED_SAMPLE_CSV = (
 def _no_folders_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WEIR_AZURE_FOCUS_DIR", raising=False)
     monkeypatch.delenv("WEIR_GCP_FOCUS_DIR", raising=False)
+    monkeypatch.delenv("WEIR_ANTHROPIC_COST_DIR", raising=False)
+    monkeypatch.delenv("WEIR_OPENAI_COST_DIR", raising=False)
 
 
 def write_export(directory: Path, name: str, *rows: str) -> Path:
@@ -226,7 +228,9 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
-        "weir: set WEIR_AZURE_FOCUS_DIR or WEIR_GCP_FOCUS_DIR, or pass --azure-dir or --gcp-dir\n"
+        "weir: set one of WEIR_AZURE_FOCUS_DIR, WEIR_GCP_FOCUS_DIR, WEIR_ANTHROPIC_COST_DIR, "
+        "WEIR_OPENAI_COST_DIR, or pass one of --azure-dir, --gcp-dir, --anthropic-dir, "
+        "--openai-dir\n"
     )
 
     # ValueError: a malformed export, collected before anything is printed.

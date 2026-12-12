@@ -39,3 +39,13 @@ def reason(exc: Exception) -> str:
     if isinstance(exc, OSError) and exc.strerror:
         return exc.strerror
     return str(exc)
+
+
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object from its pairs, refusing a key that appears twice."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:  # ``json`` would silently keep the last one.
+            raise ValueError(f"repeated key {key!r}")
+        result[key] = value
+    return result
