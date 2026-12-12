@@ -13,7 +13,7 @@ import json
 from collections.abc import Iterator
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import TextIO
+from typing import TextIO, cast
 
 from weir.model import CostRecord
 
@@ -96,7 +96,8 @@ def _decimal(value: str) -> Decimal:
 def _tags(value: str | None) -> dict[str, str]:
     if not value:
         return {}
-    parsed = json.loads(value)
+    parsed: object = json.loads(value)
     if not isinstance(parsed, dict):
         raise ValueError(f"tags {value!r} is not a JSON object")
-    return {str(key): str(item) for key, item in parsed.items()}
+    items = cast("dict[str, object]", parsed)
+    return {key: str(item) for key, item in items.items()}
