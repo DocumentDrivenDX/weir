@@ -407,9 +407,10 @@ def _iter_loose_records(path: Path, root: Path) -> Iterator[tuple[Path, CostReco
         with _open(path) as stream:
             for record in read_focus_csv(stream):
                 yield path, record
-    except (EOFError, zlib.error) as exc:
-        # Unlike ``OSError`` and ``ValueError``, callers do not expect these.
-        raise ValueError(f"azure: cannot read file '{_relative(path, root)}': {exc}") from exc
+    except (OSError, ValueError, EOFError, zlib.error) as exc:
+        raise ValueError(
+            f"azure: cannot read file '{_relative(path, root)}': {_reason(exc)}"
+        ) from exc
 
 
 def _iter_sources(

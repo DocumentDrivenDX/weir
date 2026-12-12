@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import json
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import TextIO, cast
 
@@ -87,6 +87,10 @@ def _timestamp(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"timestamp {value!r} must carry a UTC offset or 'Z'")
+    try:
+        parsed.astimezone(UTC)  # everything downstream buckets by the UTC day
+    except OverflowError as exc:
+        raise ValueError(f"timestamp {value!r} is outside the supported range") from exc
     return parsed
 
 

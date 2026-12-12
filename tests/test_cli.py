@@ -227,7 +227,9 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     )
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "weir: missing required column 'ProviderName'\n"
+    assert captured.err == (
+        "weir: azure: cannot read file 'z-bad.csv': missing required column 'ProviderName'\n"
+    )
 
     # OSError: the directory does not exist.
     assert (
@@ -334,3 +336,30 @@ def test_report_totals_every_part_of_a_run(
     )
     assert report(tmp_path, "table") == 0
     assert capsys.readouterr().out.endswith("\nTOTAL USD  2.50  2.00\n")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "reason"),
+    [
+        (
+            "0001-01-01T00:00:00+01:00",
+            "0001-01-02T00:00:00Z",
+            "timestamp '0001-01-01T00:00:00+01:00' is outside the supported range",
+        ),
+        (
+            "9999-12-31T00:00:00Z",
+            "9999-12-31T23:00:00-01:00",
+            "timestamp '9999-12-31T23:00:00-01:00' is outside the supported range",
+        ),
+        ("2025-07-99T00:00:00Z", "2025-07-02T00:00:00Z", "day is out of range for month"),
+    ],
+)
+def test_report_bad_time_in_a_loose_file_names_the_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, start: str, end: str, reason: str
+) -> None:
+    write_export(tmp_path, "odd.csv", f"{start},{end},USD,Microsoft,svc,sub-a,1.00,1.00")
+
+    assert report(tmp_path, "csv") == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"weir: azure: cannot read file 'odd.csv': line 2: {reason}\n"

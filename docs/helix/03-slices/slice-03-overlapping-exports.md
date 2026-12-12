@@ -82,7 +82,8 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   contradictory, or truncated inputs are errors. A broken latest run is an
   error even when an older run is complete.
 - A CSV with malformed quoting, including one that ends inside a quoted
-  field of any column, is an error.
+  field of any column, is an error. So is a time whose offset puts it
+  outside the calendar in UTC. An error in a loose file names the file.
 - Validate all rows, parts, and overlap before applying the requested
   `[start, end)` report date filter. A broken part is an error even if all
   its rows would later be outside the requested days.
@@ -117,6 +118,7 @@ Sources: [Azure export folder layout and overwrite behavior](https://learn.micro
   - `azure: part 'period/run/part0.csv' has 2 data rows; manifest declares 3`
   - `azure: manifest 'period/run/manifest.json' declares 2 parts; found 1`
   - `azure: cannot read part 'period/run/part0.csv': <reason>`
+  - `azure: cannot read file 'export.csv': <reason>`
   - `azure: run 'period/run' has missing or invalid submittedTime`
   - `azure: runs 'period/run-a' and 'period/run-b' have the same submittedTime`
   - `azure: 'period/run/part0.csv' is a symbolic link; links are not read`
