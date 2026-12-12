@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -247,3 +248,89 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     assert captured.out == ""
     assert captured.err.startswith("weir: ")
     assert captured.err.count("\n") == 1
+
+
+def write_run(run_dir: Path, *parts: tuple[str, ...]) -> None:
+    """A synthetic Azure run folder; each part holds the given rows."""
+    for index, rows in enumerate(parts):
+        write_export(run_dir, f"part{index}.csv", *rows)
+    manifest = {
+        "blobCount": len(parts),
+        "dataRowCount": sum(len(rows) for rows in parts),
+        "exportConfig": {"resourceId": "/synthetic/exports/one"},
+        "runInfo": {
+            "submittedTime": "2025-08-02T00:00:00.0000000Z",
+            "runId": "synthetic-run",
+            "startDate": "2025-07-01T00:00:00",
+            "endDate": "2025-07-31T00:00:00Z",
+        },
+        "blobs": [
+            {"blobName": f"folder/sample/part{index}.csv", "dataRowCount": len(rows)}
+            for index, rows in enumerate(parts)
+        ],
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def report(directory: Path, output: str) -> int:
+    return main(
+        [
+            "report",
+            "--from",
+            "2025-07-01",
+            "--to",
+            "2025-08-01",
+            "--azure-dir",
+            str(directory),
+            "--format",
+            output,
+        ]
+    )
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_report_bad_later_part_prints_no_figures(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    run = tmp_path / "period" / "run"
+    row = july_row("sub-a", "1.00", "1.00")
+    write_run(run, (row,), (row,))
+    # The second part loses its only row after the manifest was written.
+    write_export(run, "part1.csv")
+
+    assert report(tmp_path, output) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: azure: part 'period/run/part1.csv' has 0 data rows; manifest declares 1\n"
+    )
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_report_overlap_prints_no_figures(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    write_export(tmp_path, "a.csv", july_row("sub-a", "1.00", "1.00"))
+    write_export(tmp_path, "b.csv", july_row("sub-a", "1.00", "1.00"))
+
+    assert report(tmp_path, output) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "weir: azure: overlapping charge days in 'a.csv' and 'b.csv' "
+        "for Microsoft / sub-a on 2025-07-01\n"
+    )
+
+
+def test_report_totals_every_part_of_a_run(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    row = july_row("sub-a", "1.25", "1.00")
+    write_run(tmp_path / "period" / "run", (row,), (row,))
+
+    assert report(tmp_path, "csv") == 0
+    assert capsys.readouterr().out == (
+        "day,provider,account,currency,billed,effective\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00\n"
+    )
+    assert report(tmp_path, "table") == 0
+    assert capsys.readouterr().out.endswith("\nTOTAL USD  2.50  2.00\n")
