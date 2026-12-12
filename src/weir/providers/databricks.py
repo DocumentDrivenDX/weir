@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from weir.model import CostRecord
-from weir.providers.exports import reason, relative, sorted_exports
+from weir.providers.exports import counter, decimal_amount, reason, relative, sorted_exports
 
 ENV_VAR = "WEIR_DATABRICKS_USAGE_DIR"
 COLUMNS = (
@@ -24,6 +24,9 @@ COLUMNS = (
     "unpriced_rows",
     "multiple_price_rows",
     "result_rows",
+    "first_day",
+    "end_day",
+    "run_time_utc",
 )
 
 
@@ -34,7 +37,7 @@ class DatabricksProvider:
     def __init__(self, export_dir: Path | None = None) -> None:
         self.export_dir = export_dir
         self.notes = [
-            "Databricks figures are effective list-price estimates, not invoice or billed costs."
+            "Databricks reports list prices, not billed costs; any budget is on list prices."
         ]
 
     def fetch(self, start: datetime, end: datetime) -> Iterator[CostRecord]:
@@ -46,11 +49,11 @@ class DatabricksProvider:
             directory = Path(value)
         root = Path(directory)
         try:
-            runs = [p for p in root.iterdir() if p.is_dir() and (p / "range.txt").is_file()]
-            if not runs and (root / "range.txt").is_file():
+            runs = [p for p in root.iterdir() if p.is_dir() and (p / "result.csv").is_file()]
+            if not runs and (root / "result.csv").is_file():
                 runs = [root]
             if not runs:
-                raise ValueError("no run folder with range.txt")
+                raise ValueError("no run folder with result.csv")
             return _read_runs(root, runs, start, end)
         except (OSError, ValueError) as exc:
             raise ValueError(f"databricks: {reason(exc)}") from exc
@@ -63,38 +66,62 @@ def _read_runs(
     for run in sorted(runs):
         label = relative(run, root)
         try:
-            bounds = (run / "range.txt").read_text(encoding="utf-8").split()
-            if len(bounds) != 2:
-                raise ValueError("range.txt must contain first and exclusive end dates")
-            first, after = (date.fromisoformat(x) for x in bounds)
-            if after <= first:
-                raise ValueError("range end must follow its start")
-            for day in _days(first, after):
-                previous = owned.setdefault(day, label)
-                if previous != label:
-                    raise ValueError(f"runs '{previous}' and '{label}' both cover {day}")
             files = sorted_exports(run)
-            if len(files) != 1:
-                raise ValueError("run must contain exactly one result CSV")
-            rows = 0
-            pending: list[CostRecord] = []
+            if len(files) != 1 or files[0].name != "result.csv":
+                raise ValueError("run must contain exactly one result.csv")
+            records: list[CostRecord] = []
+            markers: tuple[str, str, str, str] | None = None
+            result_rows: int | None = None
+            first: date | None = None
+            after: date | None = None
+            rows_seen = 0
             with open(files[0], encoding="utf-8", newline="") as stream:
                 reader = csv.DictReader(stream)
                 if reader.fieldnames != list(COLUMNS):
                     raise ValueError("result CSV has unexpected columns")
                 for row in reader:
-                    rows += 1
+                    rows_seen += 1
                     if None in row or any(row.get(key) is None for key in COLUMNS):
                         raise ValueError("malformed result row")
+                    first_text, end_text, time_text = (
+                        row["first_day"] or "",
+                        row["end_day"] or "",
+                        row["run_time_utc"] or "",
+                    )
+                    marker = (first_text, end_text, time_text, row["result_rows"] or "")
+                    if markers is None:
+                        markers = marker
+                        first, after = date.fromisoformat(first_text), date.fromisoformat(end_text)
+                        run_time = _utc_time(time_text)
+                        if after <= first:
+                            raise ValueError("end_day must follow first_day")
+                        if after > run_time.date():
+                            raise ValueError(
+                                "run includes an unfinished UTC day; choose an earlier end_day"
+                            )
+                        for covered in _days(first, after):
+                            previous = owned.setdefault(covered, label)
+                            if previous != label:
+                                raise ValueError(
+                                    f"runs '{previous}' and '{label}' both cover {covered}"
+                                )
+                        result_rows = counter(marker[3], "result_rows")
+                    elif marker != markers:
+                        raise ValueError("run metadata differs between result rows")
+                    if result_rows is None or first is None or after is None:
+                        raise ValueError("query result markers are missing")
                     day = date.fromisoformat(row["day"] or "")
                     if not first <= day < after:
-                        raise ValueError(f"row for {day} lies outside run range")
-                    if int(row["unpriced_rows"] or "0") or int(row["multiple_price_rows"] or "0"):
+                        raise ValueError(f"row for {day} lies outside run window")
+                    if counter(row["unpriced_rows"] or "", "unpriced_rows") or counter(
+                        row["multiple_price_rows"] or "", "multiple_price_rows"
+                    ):
                         raise ValueError(f"row for {day} has usage with missing or multiple prices")
+                    counter(row["usage_rows"] or "", "usage_rows")
+                    day_start = datetime.combine(day, time(), UTC)
                     if start.date() <= day < end.date():
-                        amount = _decimal(row["list_cost"] or "")
-                        day_start = datetime.combine(day, time(), UTC)
-                        pending.append(
+                        amount = _amount(row["list_cost"] or "")
+                        records.append(
                             CostRecord(
                                 "Databricks",
                                 row["product"] or "",
@@ -106,27 +133,26 @@ def _read_runs(
                                 row["workspace_id"] or None,
                             )
                         )
-            if rows == 0:
-                raise ValueError("result CSV is empty; completeness cannot be established")
-            with open(files[0], encoding="utf-8", newline="") as stream:
-                check = csv.DictReader(stream)
-                for row in check:
-                    if int(row["result_rows"] or "0") != rows:
-                        raise ValueError(
-                            "query result completeness marker does not match CSV row count"
-                        )
-            yield from pending
+            if markers is None or result_rows is None or first is None or after is None:
+                raise ValueError("result CSV is empty; run the query for a non-empty window")
+            if rows_seen != result_rows:
+                raise ValueError("result_rows does not match saved result; save every query row")
+            yield from records
         except (OSError, ValueError, InvalidOperation, OverflowError) as exc:
             raise ValueError(f"databricks: run '{label}': {reason(exc)}") from exc
 
 
-def _decimal(value: str) -> Decimal:
+def _amount(value: str) -> Decimal:
     if not value or len(value) > 100:
         raise ValueError("invalid list_cost")
-    result = Decimal(value)
-    if not result.is_finite():
-        raise ValueError("list_cost must be finite")
-    return result
+    return decimal_amount(Decimal(value), "list_cost")
+
+
+def _utc_time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.utcoffset() != timedelta(0):
+        raise ValueError("run_time_utc must be UTC")
+    return parsed.astimezone(UTC)
 
 
 def _days(first: date, after: date) -> Iterator[date]:

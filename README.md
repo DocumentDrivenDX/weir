@@ -167,6 +167,8 @@ runs. The report includes a warning: Databricks values are list-price estimates
 and do not represent invoice or billed costs. The query refuses missing or
 multiple price matches through its diagnostic columns.
 
+`--budget` compares Databricks list prices, so it is a budget on list prices.
+
 The result is grouped by UTC usage date, workspace, product and currency. A
 whole missing result, or a result where no rows exist for a requested day,
 cannot be detected without external query-run evidence; compare the saved

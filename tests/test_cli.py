@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import tracemalloc
@@ -7,6 +8,7 @@ import pytest
 
 from weir.cli import main
 from weir.providers import registry
+from weir.providers.databricks import COLUMNS as DATABRICKS_COLUMNS
 from weir.providers.gcp import COLUMNS
 
 SAMPLE_DIR = Path(__file__).parent / "data"
@@ -77,6 +79,65 @@ def test_registry_keys_match_provider_names() -> None:
 def test_databricks_provider_names_its_source() -> None:
     provider = registry()["databricks"]
     assert "system.billing.usage" in provider.source
+
+
+def write_databricks_run(directory: Path) -> Path:
+    run = directory / "run"
+    run.mkdir(parents=True)
+    row = {
+        "day": "2025-07-01",
+        "workspace_id": "workspace-test",
+        "product": "COMPUTE_TEST",
+        "currency": "USD",
+        "list_cost": "1.00",
+        "usage_quantity": "2",
+        "usage_rows": "1",
+        "unpriced_rows": "0",
+        "multiple_price_rows": "0",
+        "result_rows": "1",
+        "first_day": "2025-07-01",
+        "end_day": "2025-07-02",
+        "run_time_utc": "2025-07-03T12:00:00.000000Z",
+    }
+    with (run / "result.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(DATABRICKS_COLUMNS)
+        writer.writerow([row[column] for column in DATABRICKS_COLUMNS])
+    return directory
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_databricks_report_warns_list_price_and_budget_basis(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    directory = write_databricks_run(tmp_path)
+    assert (
+        main(
+            [
+                "report",
+                "--from",
+                "2025-07-01",
+                "--to",
+                "2025-07-02",
+                "--databricks-dir",
+                str(directory),
+                "--format",
+                output,
+                "--budget",
+                "USD=0.50",
+            ]
+        )
+        == 3
+    )
+    captured = capsys.readouterr()
+    if output == "table":
+        assert "2025-07-01  Databricks  workspace-test  USD         1.00       1.00" in captured.out
+    else:
+        assert "2025-07-01,Databricks,workspace-test,USD,1.00,1.00" in captured.out
+    assert captured.err == (
+        "weir: Databricks reports list prices, not billed costs; any budget is on list prices.\n"
+        "weir: USD billed 1.00 is over the budget of 0.50\n"
+    )
 
 
 def test_report_table_defaults_to_hand_computed_sample_totals(
