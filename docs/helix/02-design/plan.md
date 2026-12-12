@@ -37,7 +37,8 @@ documentation as remembered; verify before use.)**
 1. **Slice 1:** FOCUS CSV reader and Azure connector from local files
    ([spec](../03-slices/slice-01-azure-focus-csv.md)).
 2. `weir report`: totals by provider, sub-account, day, per currency (R3).
-3. Dedup and re-read safety for overlapping exports (R6).
+3. **Slice 3:** overlapping exports and safe re-reads (R6)
+   ([spec](../03-slices/slice-03-overlapping-exports.md)).
 4. GCP connector reusing `weir.focus` against a CSV export of the FOCUS view.
 5. Blob download for Azure behind an optional extra (R4).
 6. Anthropic cost report connector from recorded JSON responses (R8).
