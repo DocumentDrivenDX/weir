@@ -21,14 +21,12 @@ from weir.providers.cost_reports import (
     optional_text,
     text,
 )
+from weir.providers.exports import decimal_amount
 
 ENV_VAR = "WEIR_OPENAI_COST_DIR"
 """Environment variable naming the folder that holds the saved reports."""
 
 _CURRENCY = re.compile(r"[a-z]{3}")
-_WHOLE_DIGITS, _PLACES = 20, 40
-"""The most digits of an amount before and after the point: 60 together, as
-the report sums with."""
 
 
 def _time(bucket: dict[str, object], key: str) -> datetime:
@@ -48,11 +46,7 @@ def _value(value: object) -> Decimal:
     if not isinstance(value, int | Decimal) or isinstance(value, bool):
         raise ValueError("amount.value must be a number")
     amount = Decimal(value)
-    exponent = amount.as_tuple().exponent
-    # A tiny text such as 1e999999999 would print as a huge one.
-    if not isinstance(exponent, int) or exponent < -_PLACES or amount.adjusted() >= _WHOLE_DIGITS:
-        raise ValueError("amount.value is out of range")
-    return amount
+    return decimal_amount(amount, "amount.value")
 
 
 def _record(result: dict[str, object], start: datetime, end: datetime) -> CostRecord:

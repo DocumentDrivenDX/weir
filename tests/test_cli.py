@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import tracemalloc
@@ -7,6 +8,7 @@ import pytest
 
 from weir.cli import main
 from weir.providers import registry
+from weir.providers.databricks import COLUMNS as DATABRICKS_COLUMNS
 from weir.providers.gcp import COLUMNS
 
 SAMPLE_DIR = Path(__file__).parent / "data"
@@ -18,20 +20,24 @@ SAMPLE_DIR = Path(__file__).parent / "data"
 # has no sub-account; the 2025-07-15 credit is -5.00/-5.00. Currency totals:
 # EUR 2.00/2.00 and USD (25.00-5.00)/(21.00-5.00) = 20.00/16.00.
 EXPECTED_SAMPLE_TABLE = (
-    "DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE\n"
-    "2025-07-01  Microsoft  -                                     EUR         2.00       2.00\n"
-    "2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00\n"
-    "2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00\n"
+    "DAY         PROVIDER   ACCOUNT                               CURRENCY  BILLED  EFFECTIVE  "
+    "BASIS\n"
+    "2025-07-01  Microsoft  -                                     EUR         2.00       2.00  "
+    "billed\n"
+    "2025-07-01  Microsoft  00000000-0000-0000-0000-000000000001  USD        25.00      21.00  "
+    "billed\n"
+    "2025-07-15  Microsoft  00000000-0000-0000-0000-000000000002  USD        -5.00      -5.00  "
+    "billed\n"
     "\n"
     "TOTAL EUR  2.00  2.00\n"
     "TOTAL USD  20.00  16.00\n"
 )
 
 EXPECTED_SAMPLE_CSV = (
-    "day,provider,account,currency,billed,effective\n"
-    "2025-07-01,Microsoft,,EUR,2.00,2.00\n"
-    "2025-07-01,Microsoft,00000000-0000-0000-0000-000000000001,USD,25.00,21.00\n"
-    "2025-07-15,Microsoft,00000000-0000-0000-0000-000000000002,USD,-5.00,-5.00\n"
+    "day,provider,account,currency,billed,effective,basis\n"
+    "2025-07-01,Microsoft,,EUR,2.00,2.00,billed\n"
+    "2025-07-01,Microsoft,00000000-0000-0000-0000-000000000001,USD,25.00,21.00,billed\n"
+    "2025-07-15,Microsoft,00000000-0000-0000-0000-000000000002,USD,-5.00,-5.00,billed\n"
 )
 
 
@@ -39,6 +45,7 @@ EXPECTED_SAMPLE_CSV = (
 def _no_folders_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WEIR_AZURE_FOCUS_DIR", raising=False)
     monkeypatch.delenv("WEIR_GCP_FOCUS_DIR", raising=False)
+    monkeypatch.delenv("WEIR_DATABRICKS_USAGE_DIR", raising=False)
     monkeypatch.delenv("WEIR_ANTHROPIC_COST_DIR", raising=False)
     monkeypatch.delenv("WEIR_OPENAI_COST_DIR", raising=False)
 
@@ -73,13 +80,109 @@ def test_registry_keys_match_provider_names() -> None:
         assert key == provider.name
 
 
-def test_unimplemented_provider_says_what_it_reads() -> None:
-    from datetime import UTC, datetime
-
+def test_databricks_provider_names_its_source() -> None:
     provider = registry()["databricks"]
-    start = datetime(2026, 12, 1, tzinfo=UTC)
-    with pytest.raises(NotImplementedError, match=r"system\.billing\.usage"):
-        list(provider.fetch(start, start))
+    assert "system.billing.usage" in provider.source
+
+
+def write_databricks_run(directory: Path) -> Path:
+    run = directory / "run"
+    run.mkdir(parents=True)
+    row = {
+        "row_type": "DATA",
+        "day": "2025-07-01",
+        "workspace_id": "workspace-test",
+        "product": "COMPUTE_TEST",
+        "currency": "USD",
+        "usage_unit": "DBU",
+        "list_price": "0.50",
+        "usage_quantity": "2",
+        "unpriced_rows": "0",
+        "multiple_price_rows": "0",
+        "result_rows": "1",
+        "first_day": "2025-07-01",
+        "end_day": "2025-07-02",
+        "run_time_utc": "2025-07-03T12:00:00.000000Z",
+    }
+    with (run / "result.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(DATABRICKS_COLUMNS)
+        writer.writerow([row[column] for column in DATABRICKS_COLUMNS])
+    return directory
+
+
+@pytest.mark.parametrize("output", ["table", "csv"])
+def test_databricks_report_warns_list_price_and_budget_basis(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, output: str
+) -> None:
+    directory = write_databricks_run(tmp_path)
+    assert (
+        main(
+            [
+                "report",
+                "--from",
+                "2025-07-01",
+                "--to",
+                "2025-07-02",
+                "--databricks-dir",
+                str(directory),
+                "--format",
+                output,
+                "--budget",
+                "USD=0.50",
+            ]
+        )
+        == 3
+    )
+    captured = capsys.readouterr()
+    if output == "table":
+        assert (
+            "2025-07-01  Databricks  workspace-test  USD         1.00       1.00  list"
+            in captured.out
+        )
+        assert "TOTAL LIST USD  1.00  1.00" in captured.out
+    else:
+        assert "2025-07-01,Databricks,workspace-test,USD,1.00,1.00,list" in captured.out
+    assert captured.err == (
+        "weir: Databricks amounts are list prices, never billed costs.\n"
+        "weir: USD list prices 1.00 is over the budget of 0.50\n"
+    )
+
+
+def test_billed_and_list_totals_stay_separate_and_note_azure_overlap(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    azure_dir = write_export(
+        tmp_path / "azure",
+        "usage.csv",
+        "2025-07-01T00:00:00Z,2025-07-02T00:00:00Z,USD,Microsoft,Azure Databricks,"
+        "workspace-test,5.00,4.00",
+    )
+    databricks_dir = write_databricks_run(tmp_path / "databricks")
+    assert (
+        main(
+            [
+                "report",
+                "--from",
+                "2025-07-01",
+                "--to",
+                "2025-07-02",
+                "--azure-dir",
+                str(azure_dir),
+                "--databricks-dir",
+                str(databricks_dir),
+                "--budget",
+                "USD=0.50",
+            ]
+        )
+        == 3
+    )
+    captured = capsys.readouterr()
+    assert "TOTAL USD  5.00  4.00" in captured.out
+    assert "TOTAL LIST USD  1.00  1.00" in captured.out
+    assert "Azure's bill may already hold these Azure Databricks costs." in captured.err
+    assert "weir: USD billed 5.00 is over the budget of 0.50" in captured.err
+    assert "weir: USD list prices 1.00 is over the budget of 0.50" in captured.err
 
 
 def test_report_table_defaults_to_hand_computed_sample_totals(
@@ -214,7 +317,7 @@ def test_report_no_records_reports_on_stderr_and_returns_zero(
         == 0
     )
     captured = capsys.readouterr()
-    assert captured.out == "day,provider,account,currency,billed,effective\n"
+    assert captured.out == "day,provider,account,currency,billed,effective,basis\n"
     assert captured.err == "No costs found from 2025-07-01 to 2025-08-01.\n"
 
 
@@ -228,9 +331,9 @@ def test_report_read_errors_are_one_stderr_line_with_no_stdout(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
-        "weir: set one of WEIR_AZURE_FOCUS_DIR, WEIR_GCP_FOCUS_DIR, WEIR_ANTHROPIC_COST_DIR, "
-        "WEIR_OPENAI_COST_DIR, or pass one of --azure-dir, --gcp-dir, --anthropic-dir, "
-        "--openai-dir\n"
+        "weir: set one of WEIR_AZURE_FOCUS_DIR, WEIR_GCP_FOCUS_DIR, WEIR_DATABRICKS_USAGE_DIR, "
+        "WEIR_ANTHROPIC_COST_DIR, WEIR_OPENAI_COST_DIR, or pass one of --azure-dir, --gcp-dir, "
+        "--databricks-dir, --anthropic-dir, --openai-dir\n"
     )
 
     # ValueError: a malformed export, collected before anything is printed.
@@ -348,7 +451,7 @@ def test_report_totals_every_part_of_a_run(
 
     assert report(tmp_path, "csv") == 0
     assert capsys.readouterr().out == (
-        "day,provider,account,currency,billed,effective\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00\n"
+        "day,provider,account,currency,billed,effective,basis\n2025-07-01,Microsoft,sub-a,USD,2.50,2.00,billed\n"
     )
     assert report(tmp_path, "table") == 0
     assert capsys.readouterr().out.endswith("\nTOTAL USD  2.50  2.00\n")

@@ -3,12 +3,36 @@
 from __future__ import annotations
 
 import gzip
+import re
 import zlib
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
 READ_ERRORS = (OSError, ValueError, EOFError, zlib.error)
 """What reading a damaged or unreadable export file can raise."""
+_WHOLE_DIGITS, _PLACES = 20, 40
+_COUNTER = re.compile(r"[0-9]+", re.ASCII)
+
+
+def decimal_amount(value: Decimal, field: str) -> Decimal:
+    """Refuse amounts too large or precise for exact report summation."""
+    exponent = value.as_tuple().exponent
+    if (
+        not value.is_finite()
+        or not isinstance(exponent, int)
+        or exponent < -_PLACES
+        or value.adjusted() >= _WHOLE_DIGITS
+    ):
+        raise ValueError(f"{field} is out of range")
+    return value
+
+
+def counter(value: str, field: str) -> int:
+    """Read a non-negative integer with no sign, exponent or separators."""
+    if _COUNTER.fullmatch(value) is None:
+        raise ValueError(f"{field} must be plain digits")
+    return int(value)
 
 
 def is_export(name: str) -> bool:

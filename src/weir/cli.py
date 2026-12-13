@@ -14,7 +14,7 @@ from pathlib import Path
 
 from weir import __version__
 from weir.model import CostRecord
-from weir.providers import anthropic, azure, gcp, openai, registry
+from weir.providers import anthropic, azure, databricks, gcp, openai, registry
 from weir.providers.cost_reports import CostReportProvider
 from weir.report import CostTotal, totals
 
@@ -56,16 +56,15 @@ def _budget(text: str) -> tuple[str, Decimal]:
     return currency, Decimal(amount)
 
 
-def _currency_totals(result: list[CostTotal]) -> dict[str, tuple[Decimal, Decimal]]:
-    """Billed and effective totals per currency, summed exactly."""
-    currency_totals: dict[str, tuple[Decimal, Decimal]] = {}
+def _currency_totals(result: list[CostTotal]) -> dict[tuple[str, str], tuple[Decimal, Decimal]]:
+    """Totals per currency and basis, summed exactly."""
+    currency_totals: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
     with localcontext() as ctx:
-        ctx.prec = 60
+        ctx.prec = 100
         for total in result:
-            billed, effective = currency_totals.get(
-                total.billing_currency, (Decimal(0), Decimal(0))
-            )
-            currency_totals[total.billing_currency] = (
+            key = total.billing_currency, total.basis
+            billed, effective = currency_totals.get(key, (Decimal(0), Decimal(0)))
+            currency_totals[key] = (
                 billed + total.billed_cost,
                 effective + total.effective_cost,
             )
@@ -73,7 +72,7 @@ def _currency_totals(result: list[CostTotal]) -> dict[str, tuple[Decimal, Decima
 
 
 def _check_budgets(budgets: dict[str, Decimal], result: list[CostTotal]) -> int:
-    """Compare each budget with the BILLED total of its currency over the window.
+    """Compare the billed and list totals of a currency with the same limit.
 
     Prints to stderr and returns 3 when any total is strictly over its budget;
     a budget whose currency has no costs is reported as not tested and does not
@@ -81,30 +80,33 @@ def _check_budgets(budgets: dict[str, Decimal], result: list[CostTotal]) -> int:
     """
     if not budgets:
         return 0
-    billed = {
-        currency: total_billed for currency, (total_billed, _) in _currency_totals(result).items()
-    }
+    amounts = _currency_totals(result)
     exceeded = False
     for currency in sorted(budgets):
         limit = budgets[currency]
-        if currency not in billed:
+        matching = [
+            (basis, values[0]) for (code, basis), values in amounts.items() if code == currency
+        ]
+        if not matching:
             print(
                 f"weir: no {currency} costs in this report; the {currency} budget was not tested",
                 file=sys.stderr,
             )
             continue
-        actual = billed[currency]
-        if actual > limit:
-            exceeded = True
-            print(
-                f"weir: {currency} billed {_money(actual)} is over the budget of {_money(limit)}",
-                file=sys.stderr,
-            )
+        for basis, actual in matching:
+            if actual > limit:
+                exceeded = True
+                label = "list prices" if basis == "list" else "billed"
+                print(
+                    f"weir: {currency} {label} {_money(actual)} is over the budget of "
+                    f"{_money(limit)}",
+                    file=sys.stderr,
+                )
     return 3 if exceeded else 0
 
 
 def _print_table(result: list[CostTotal]) -> None:
-    headers = ["DAY", "PROVIDER", "ACCOUNT", "CURRENCY", "BILLED", "EFFECTIVE"]
+    headers = ["DAY", "PROVIDER", "ACCOUNT", "CURRENCY", "BILLED", "EFFECTIVE", "BASIS"]
     rows = [
         [
             total.day.isoformat(),
@@ -113,6 +115,7 @@ def _print_table(result: list[CostTotal]) -> None:
             total.billing_currency,
             _money(total.billed_cost),
             _money(total.effective_cost),
+            total.basis,
         ]
         for total in result
     ]
@@ -124,7 +127,11 @@ def _print_table(result: list[CostTotal]) -> None:
 
     def line(cells: list[str]) -> str:
         parts = [
-            cell.rjust(widths[index]) if index in money_columns else cell.ljust(widths[index])
+            cell.rjust(widths[index])
+            if index in money_columns
+            else cell
+            if index == len(cells) - 1
+            else cell.ljust(widths[index])
             for index, cell in enumerate(cells)
         ]
         return "  ".join(parts)
@@ -136,13 +143,15 @@ def _print_table(result: list[CostTotal]) -> None:
     print()
     currency_totals = _currency_totals(result)
     for currency in sorted(currency_totals):
+        (code, basis) = currency
         billed, effective = currency_totals[currency]
-        print(f"TOTAL {currency}  {_money(billed)}  {_money(effective)}")
+        prefix = "TOTAL LIST" if basis == "list" else "TOTAL"
+        print(f"{prefix} {code}  {_money(billed)}  {_money(effective)}")
 
 
 def _print_csv(result: list[CostTotal]) -> None:
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["day", "provider", "account", "currency", "billed", "effective"])
+    writer.writerow(["day", "provider", "account", "currency", "billed", "effective", "basis"])
     for total in result:
         writer.writerow(
             [
@@ -152,11 +161,12 @@ def _print_csv(result: list[CostTotal]) -> None:
                 total.billing_currency,
                 _money(total.billed_cost),
                 _money(total.effective_cost),
+                total.basis,
             ]
         )
 
 
-_Source = azure.AzureProvider | gcp.GcpProvider | CostReportProvider
+_Source = azure.AzureProvider | gcp.GcpProvider | databricks.DatabricksProvider | CostReportProvider
 
 
 def _sources(args: argparse.Namespace) -> list[_Source]:
@@ -164,6 +174,13 @@ def _sources(args: argparse.Namespace) -> list[_Source]:
     known = (
         ("Azure", "--azure-dir", azure.ENV_VAR, args.azure_dir, azure.AzureProvider),
         ("Google Cloud", "--gcp-dir", gcp.ENV_VAR, args.gcp_dir, gcp.GcpProvider),
+        (
+            "Databricks",
+            "--databricks-dir",
+            databricks.ENV_VAR,
+            args.databricks_dir,
+            databricks.DatabricksProvider,
+        ),
         (
             "Anthropic",
             "--anthropic-dir",
@@ -197,8 +214,11 @@ def _fetch_all(sources: list[_Source], start: datetime, end: datetime) -> Iterat
     folder holds a copy of the other's files.
     """
     owners: dict[str, str] = {}
+    has_databricks = has_azure_databricks = False
     for source in sources:
         for record in source.fetch(start, end):
+            has_databricks |= record.provider_name == "Databricks" and record.basis == "list"
+            has_azure_databricks |= record.service_name == "Azure Databricks"
             owner = owners.setdefault(record.provider_name, source.name)
             if owner != source.name:
                 raise ValueError(
@@ -206,6 +226,10 @@ def _fetch_all(sources: list[_Source], start: datetime, end: datetime) -> Iterat
                     f"{source.name} folder; keep each provider's files in its own folder"
                 )
             yield record
+    if has_databricks and has_azure_databricks:
+        for source in sources:
+            if isinstance(source, databricks.DatabricksProvider):
+                source.notes.append("Azure's bill may already hold these Azure Databricks costs.")
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
@@ -287,6 +311,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory of Google Cloud FOCUS CSV exports; defaults to WEIR_GCP_FOCUS_DIR",
     )
     report.add_argument(
+        "--databricks-dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            "directory of saved Databricks usage query runs; defaults to WEIR_DATABRICKS_USAGE_DIR"
+        ),
+    )
+    report.add_argument(
         "--anthropic-dir",
         default=None,
         metavar="DIR",
@@ -311,8 +343,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="CURRENCY=AMOUNT",
         help=(
-            "exit with code 3 when the billed total in this currency is over this "
-            "amount; repeat for other currencies"
+            "exit with code 3 when a billed-cost or list-price total in this "
+            "currency is over this amount; repeat for other currencies"
         ),
     )
     report.set_defaults(func=_cmd_report, parser=report)
