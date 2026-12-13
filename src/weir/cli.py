@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
@@ -40,6 +41,68 @@ def _money(amount: Decimal) -> str:
     return format(amount, "f")
 
 
+_BUDGET_PATTERN = re.compile(r"[A-Z]{3}=[0-9]+(\.[0-9]+)?", re.ASCII)
+
+
+def _budget(text: str) -> tuple[str, Decimal]:
+    """Parse ``CURRENCY=AMOUNT``, for example ``USD=1000`` or ``EUR=12.50``."""
+    if not _BUDGET_PATTERN.fullmatch(text):
+        raise argparse.ArgumentTypeError(
+            f"invalid budget {text!r}, expected CURRENCY=AMOUNT such as USD=1000 "
+            "or EUR=12.50; the currency is three capital letters and the amount "
+            "is digits with an optional decimal part"
+        )
+    currency, amount = text.split("=")
+    return currency, Decimal(amount)
+
+
+def _currency_totals(result: list[CostTotal]) -> dict[str, tuple[Decimal, Decimal]]:
+    """Billed and effective totals per currency, summed exactly."""
+    currency_totals: dict[str, tuple[Decimal, Decimal]] = {}
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for total in result:
+            billed, effective = currency_totals.get(
+                total.billing_currency, (Decimal(0), Decimal(0))
+            )
+            currency_totals[total.billing_currency] = (
+                billed + total.billed_cost,
+                effective + total.effective_cost,
+            )
+    return currency_totals
+
+
+def _check_budgets(budgets: dict[str, Decimal], result: list[CostTotal]) -> int:
+    """Compare each budget with the BILLED total of its currency over the window.
+
+    Prints to stderr and returns 3 when any total is strictly over its budget;
+    a budget whose currency has no costs is reported as not tested and does not
+    change the exit code.
+    """
+    if not budgets:
+        return 0
+    billed = {
+        currency: total_billed for currency, (total_billed, _) in _currency_totals(result).items()
+    }
+    exceeded = False
+    for currency in sorted(budgets):
+        limit = budgets[currency]
+        if currency not in billed:
+            print(
+                f"weir: no {currency} costs in this report; the {currency} budget was not tested",
+                file=sys.stderr,
+            )
+            continue
+        actual = billed[currency]
+        if actual > limit:
+            exceeded = True
+            print(
+                f"weir: {currency} billed {_money(actual)} is over the budget of {_money(limit)}",
+                file=sys.stderr,
+            )
+    return 3 if exceeded else 0
+
+
 def _print_table(result: list[CostTotal]) -> None:
     headers = ["DAY", "PROVIDER", "ACCOUNT", "CURRENCY", "BILLED", "EFFECTIVE"]
     rows = [
@@ -71,17 +134,7 @@ def _print_table(result: list[CostTotal]) -> None:
         print(line(row))
 
     print()
-    currency_totals: dict[str, tuple[Decimal, Decimal]] = {}
-    with localcontext() as ctx:
-        ctx.prec = 60
-        for total in result:
-            billed, effective = currency_totals.get(
-                total.billing_currency, (Decimal(0), Decimal(0))
-            )
-            currency_totals[total.billing_currency] = (
-                billed + total.billed_cost,
-                effective + total.effective_cost,
-            )
+    currency_totals = _currency_totals(result)
     for currency in sorted(currency_totals):
         billed, effective = currency_totals[currency]
         print(f"TOTAL {currency}  {_money(billed)}  {_money(effective)}")
@@ -161,6 +214,12 @@ def _cmd_report(args: argparse.Namespace) -> int:
     if end <= start:
         args.parser.error("--to must be after --from")
 
+    budgets: dict[str, Decimal] = {}
+    for currency, amount in args.budget:
+        if currency in budgets:
+            args.parser.error(f"--budget given twice for {currency}; give each currency once")
+        budgets[currency] = amount
+
     try:
         # ``totals`` adds each record up as it is read, keeping none of them,
         # and returns only after the last one was read and checked. Nothing is
@@ -178,13 +237,13 @@ def _cmd_report(args: argparse.Namespace) -> int:
         print(f"No costs found from {start:%Y-%m-%d} to {end:%Y-%m-%d}.", file=sys.stderr)
         if args.format == "csv":
             _print_csv([])
-        return 0
+        return _check_budgets(budgets, [])
 
     if args.format == "csv":
         _print_csv(result)
     else:
         _print_table(result)
-    return 0
+    return _check_budgets(budgets, result)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -244,6 +303,17 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("table", "csv"),
         default="table",
         help="output format (default: table)",
+    )
+    report.add_argument(
+        "--budget",
+        action="append",
+        type=_budget,
+        default=[],
+        metavar="CURRENCY=AMOUNT",
+        help=(
+            "exit with code 3 when the billed total in this currency is over this "
+            "amount; repeat for other currencies"
+        ),
     )
     report.set_defaults(func=_cmd_report, parser=report)
 

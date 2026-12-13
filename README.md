@@ -53,6 +53,18 @@ Amounts are printed exactly as summed, never rounded and never as float.
 `--format csv` writes the same rows as CSV with a `day,provider,account,currency,billed,effective`
 header and no total lines.
 
+`--budget CURRENCY=AMOUNT` sets a spending limit on the billed total of one
+currency over the window; repeat it for other currencies, for example:
+
+```sh
+uv run weir report --from 2025-07-01 --to 2025-08-01 --azure-dir tests/data --budget USD=15
+```
+
+Each budget is compared after the report is printed; a currency with no costs
+in the report says so on stderr and is not tested. Exit codes: 0 success,
+budget met or none given; 1 the data could not be read; 2 a bad argument; 3 a
+billed total is strictly over its budget.
+
 ## Google Cloud exports
 
 Google writes no manifest, so the export query writes one. Set the billing
