@@ -241,11 +241,32 @@ Current decisions, recorded without making them.
 - [ ] The platform's precomputed cost table is in Beta: does it cover what Weir needs, and is it stable enough to depend on? — blocks FR-29
 - [ ] Two Databricks cost-control videos were supplied but their text is not captured. Supply transcripts if requirements should rest on them. — blocks nothing
 - [ ] Is anomaly alerting in scope for v1, or only reports? — sets P0 against P1
+- [ ] Reconcile this PRD with what is built. The connectors on `main` read saved export files and query results offline, use only the standard library and keep no database; this PRD calls for a PostgreSQL store (FR-25) and Azure exports read from storage (FR-34). Which of FR-1 to FR-43 does the built code already meet, and is the store a release 1 requirement or a later one? — blocks the design update
 - [ ] Release 1 sources: the operator chose Azure and Databricks on 2026-12-11. Does release 1 still include Anthropic, as the P0 list and the three-source success criterion assume? — blocks the release plan
 - [ ] Do the operator's Databricks workspaces share one metastore, so that one query per metastore covers all of them (FR-38)? — blocks the Databricks read design
 - [ ] How much of the Azure bill for classic compute (VMs, disks, network) can be tied to a Databricks workspace or job through Azure tags and managed resource groups? — blocks FR-36 for classic compute
 - [ ] Which Azure export scope should Weir read: one per billing account, or one per subscription? — blocks FR-10 for Azure
 - [ ] Which FOCUS version does each source produce, and what is the lowest common version Weir normalizes to? — blocks FR-1
+
+## Built to date
+
+A lighter draft of the requirements was written alongside the first connectors, which are already on `main`. Its table is kept here unchanged as a record of what was built; the functional requirements above are the governing ones, and the two sets are to be reconciled (see the open question below). The plan in `docs/helix/02-design/plan.md` and the specs in `docs/helix/03-slices/` describe the built connectors.
+
+Priority: P0 = needed for the first useful release, P1 = next, P2 = later.
+
+| ID | Requirement | P |
+|---|---|---|
+| R1 | Each connector yields `CostRecord` for a half-open period `[start, end)` | P0 |
+| R2 | Connectors work offline from recorded or exported files, so they are testable without accounts | P0 |
+| R3 | `weir report` totals cost by provider, sub-account and day, per currency | P0 |
+| R4 | Live access is read-only; credentials come from the environment | P0 |
+| R5 | Money is `Decimal`; no silent currency mixing | P0 |
+| R6 | Records are deduplicated when an export is re-read | P1 |
+| R7 | Budgets and thresholds with a non-zero exit code when breached | P1 |
+| R8 | Anthropic and OpenAI connectors via their admin cost APIs | P1 |
+| R9 | Databricks connector via billing system tables | P1 |
+| R10 | Reconciliation against erg estimates ([boundary](erg-boundary.md)) | P2 |
+| R11 | Acting on a breach (alerts, key limits) | P2 |
 
 ## References
 

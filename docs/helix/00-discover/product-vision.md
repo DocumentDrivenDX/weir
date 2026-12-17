@@ -74,3 +74,15 @@ These goals guide priorities and imply no delivery gate.
 ## Why Now
 
 FOCUS now covers SaaS and PaaS billing data and, from version 1.3, commitments and data recency, so a common record format exists for the first time. AI APIs and agents have made consumption billing the fastest-growing and least predictable line item for small teams. A recent investigation showed how costly late discovery is, and how long it takes to explain by hand.
+
+## Carried from the earlier draft
+
+An earlier, lighter draft of this vision was written alongside the first connectors. Its principles and boundaries still hold and are kept here.
+
+- Billed data is the source of truth; estimates are labelled as such.
+- FOCUS columns, `Decimal` money, half-open timezone-aware periods.
+- Read-only access, credentials from the environment at run time.
+- The repository is public: synthetic fixtures only, no deployment configuration.
+- Weir is not a local usage ledger for coding agents. That is erg (see [boundary](../01-frame/erg-boundary.md)).
+- Weir is not a hosted service. It is a library and a command line.
+
