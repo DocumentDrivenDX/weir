@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 1038,
+      "index": 1,
+      "page_sha256": "6f55f464d8ce67708c9f07b6cbfc5eda6d62d4a750d232b7699d2bb96ccdf6ed",
+      "start": 851,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-2jwsyrwy95aqjsjnjxhy",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "setup",
+    "label": "section",
+    "value": "“Set up Cloud Billing data export to BigQuery”, para. 3"
+  },
+  "quote": {
+    "exact": "The  FOCUS usage cost export is an immutable BigQuery dataset that contains your detailed usage cost data normalized using the  FinOps Open Cost and Usage Specification (FOCUS) standards."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-gennbb3pbs4w36qyqmwy",
+  "source_record_sha256": "1a32e98956b908e75df2cf8eaa5ad6eae537c180353655b4b1a62e4c244e0a1f",
+  "text": "txt-a7gcxcq38tqvyrdtw85x"
+}

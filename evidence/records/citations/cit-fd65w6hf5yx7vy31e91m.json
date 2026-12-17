@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:44:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-fd65w6hf5yx7vy31e91m",
+  "intake": "parsed",
+  "key": "azdbx-usage-policies",
+  "kind": "citation",
+  "locator": {
+    "anchor": "-analyze-serverless-usage-policy-tags-in-the-billing-records",
+    "label": "section",
+    "value": "“Analyze serverless usage policy tags in the billing records”, para. 3"
+  },
+  "passage": "psg-0rsb7d29em6bp3q4cpsg",
+  "quotation": "Serverless usage policy tags also propagate to the billing records emitted to Azure cost analysis.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "d58771dd28e533a7b4b1364529f3b61b53d6aeafa4d90ae8550a3a310b21159d",
+    "text": "Tags on Azure charges, including tags that serverless usage policies add to Azure billing records, are attribution evidence. A charge with no tag is unknown, not unassigned by default."
+  }
+}

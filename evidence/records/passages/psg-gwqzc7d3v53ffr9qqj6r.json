@@ -1,0 +1,32 @@
+{
+  "anchor": [
+    {
+      "end": 453,
+      "index": 1,
+      "page_sha256": "f022d22cb0e3016df72245997397ab4a17f11a9eb1c4b77ef5fa8efbdaf0e5b0",
+      "start": 345,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-gwqzc7d3v53ffr9qqj6r",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "label": "section",
+    "value": "“Attribute usage with serverless usage policies”, para. 4"
+  },
+  "quote": {
+    "exact": "The tags are logged in your billing records, allowing you to attribute serverless usage to specific budgets."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-2trqvc3zk4bxttqw5ea8",
+  "source_record_sha256": "75f9c3dd1234b5307a1bb1b5c1c7a1ccda018feb289ec9f9a7669c8ffc98595b",
+  "text": "txt-xn69etnj0cjhr4pad1hj"
+}

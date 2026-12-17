@@ -1,0 +1,30 @@
+{
+  "created": {
+    "at": "2026-12-11T22:42:47Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-59gvvbtexmc1pf2jyen1",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "page_dates": [
+    {
+      "date": "2026-11-16",
+      "from": "meta_ms_date",
+      "says": "modified",
+      "written": "2026-11-16T00:00:00Z"
+    }
+  ],
+  "retrieved_at": "2026-12-11T22:42:47Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "637a4428e0091eb66989b677e130fe4298787c5e0eff41acfb63dce66d37ba5c",
+  "size": 59340,
+  "source": "src-av9mqps5tnn5n66c5bg9",
+  "url": "https://learn.microsoft.com/en-us/azure/databricks/getting-started/starter-journey/cost-monitoring/tag-compute-and-jobs"
+}

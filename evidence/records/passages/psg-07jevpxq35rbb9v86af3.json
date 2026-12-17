@@ -1,0 +1,42 @@
+{
+  "anchor": [
+    {
+      "end": 400,
+      "index": 1,
+      "page_sha256": "a323ef2d8e8eec4dbd8a0095470245a47043999d4cbcbfb596208dcd5f5dcbc7",
+      "start": 345,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-07jevpxq35rbb9v86af3",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "label": "section",
+    "value": "“What you’ll learn”, para. 5"
+  },
+  "quote": {
+    "exact": "Ensure accurate chargeback by correctly tagging compute"
+  },
+  "retired": {
+    "reason": "Re-anchoring after source titles were corrected",
+    "stamp": {
+      "at": "2026-12-11T22:46:05Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
+  "schema": "stemma.record/0",
+  "source": "src-9m39skadg3h6bntdpa01",
+  "source_record_sha256": "7de8be707016de821b01f51574f914e09248e4230f055695cb0e821ddd8b7764",
+  "text": "txt-11f5ex3t3wjhhtjgyv7t"
+}

@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:44:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-njdf5nkakrh0tsz8jp96",
+  "intake": "parsed",
+  "key": "gcp-export-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "data-availability",
+    "label": "section",
+    "value": "“Data availability”, para. 4"
+  },
+  "passage": "psg-d3mf2zwywjmp1vjj3rvh",
+  "quotation": "Google Cloud billing data isn't added retroactively for non-multi-region dataset locations",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "1919c9ed363421498b3f24129dbdb44ce2d3996adb6f365430e8778082bdf9e4",
+    "text": "An export holds data only from when it was enabled, unless the dataset is in a multi-region location, which exports from the start of the previous month. Weir cannot recover earlier history and states the earliest date it holds for each billing account."
+  }
+}

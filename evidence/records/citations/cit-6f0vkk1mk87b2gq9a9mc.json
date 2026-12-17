@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-6f0vkk1mk87b2gq9a9mc",
+  "intake": "parsed",
+  "key": "dbx-serverless-usage-policies",
+  "kind": "citation",
+  "locator": {
+    "anchor": "manage-serverless-usage-policy-permissions",
+    "label": "section",
+    "value": "“Manage serverless usage policy permissions​”, para. 4"
+  },
+  "passage": "psg-9mmtd0jtfwdf2kkk27m0",
+  "quotation": "If a user doesn't select a policy, the setting defaults to whichever policy comes first alphabetically.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "515442056067064a4391a1101b7574831fd25190148f0dd5680fe971b12ff238",
+    "text": "A user who holds several usage policies and selects none gets the first one alphabetically, so Weir treats a policy tag as evidence of attribution and not as proof of it."
+  }
+}

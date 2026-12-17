@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 5141,
+      "index": 4,
+      "page_sha256": "15c6d54ae70cf21b1db3c0f912ba235a9d1b5c35f707162d2f4c57853ca49857",
+      "start": 4998,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:51Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-56807n1jc7n45yg5asmy",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "attribute-costs-to-the-compute-resource-owner",
+    "label": "section",
+    "value": "“Attribute costs to the compute resource owner​”, para. 1"
+  },
+  "quote": {
+    "exact": "you can join the usage table with the compute.clusters table to find out which compute resource owners in your account are using the most DBUs."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-pzerwwj4qr7ehv4fg4yd",
+  "source_record_sha256": "595b239766c6b6944ce5e57526d76a0d650ea48da7b26791d49ade3d0e1b1bab",
+  "text": "txt-98j2nkxt2nnykcbpa93n"
+}

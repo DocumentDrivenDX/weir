@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 348,
+      "index": 6,
+      "page_sha256": "73abfb9ce80cd87493421d7d3cd37049f480b7debc0a2e9b02a84a06f9717dde",
+      "start": 250,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-0rsb7d29em6bp3q4cpsg",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "-analyze-serverless-usage-policy-tags-in-the-billing-records",
+    "label": "section",
+    "value": "“Analyze serverless usage policy tags in the billing records”, para. 3"
+  },
+  "quote": {
+    "exact": "Serverless usage policy tags also propagate to the billing records emitted to Azure cost analysis."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-8431ahz57nc0pc35cxt5",
+  "source_record_sha256": "abad6e3c353458ad60618debf47eefad7d8cc420ca6fbad6d7340590b38f7014",
+  "text": "txt-n6ss7x660bxrhr0hwm4r"
+}

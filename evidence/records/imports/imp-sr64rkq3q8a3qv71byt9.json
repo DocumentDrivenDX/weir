@@ -1,0 +1,24 @@
+{
+  "blocks": [],
+  "codec": {
+    "name": "stemma-csl-json",
+    "version": "1"
+  },
+  "created": {
+    "at": "2026-12-11T22:42:45Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    },
+    "import": "imp-sr64rkq3q8a3qv71byt9"
+  },
+  "entry_count": 5,
+  "format": "csl_json",
+  "id": "imp-sr64rkq3q8a3qv71byt9",
+  "kind": "import_batch",
+  "losses": [],
+  "original_name": "lib2.json",
+  "original_sha256": "0a32307f3a960854b903578f1c17c01d974616b3936c1775c390aafef5efdcb8",
+  "schema": "stemma.record/0",
+  "size": 1372
+}

@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 976,
+      "index": 7,
+      "page_sha256": "7b6ea7e98c108861be90fc5e367096767303ac60505c9e96ef24e80ce3646ec3",
+      "start": 845,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-8vwxfpdavtk5cawq2d34",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "-enforce-tags",
+    "label": "section",
+    "value": "“Enforce tags”, para. 6"
+  },
+  "quote": {
+    "exact": "A policy tags the serverless usage of its assigned users. It doesn't require them to set a tag, and it doesn't tag classic compute."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-av9mqps5tnn5n66c5bg9",
+  "source_record_sha256": "1e6a186f17670d37b94b6fa0c31bdf00dd29f25c845cd628adea65762d0f04e8",
+  "text": "txt-jd34vzmvh1bv0ne7fdq0"
+}

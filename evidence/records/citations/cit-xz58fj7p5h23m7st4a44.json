@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:44:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-xz58fj7p5h23m7st4a44",
+  "intake": "parsed",
+  "key": "azdbx-tag-compute-jobs",
+  "kind": "citation",
+  "locator": {
+    "anchor": "tag-compute-and-workloads-for-cost-attribution",
+    "label": "section",
+    "value": "“Tag compute and workloads for cost attribution”, para. 1"
+  },
+  "passage": "psg-06x8v84cmrv8j2pmne0x",
+  "quotation": "Databricks records the tags with each usage record in the system.billing.usage table",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "d58771dd28e533a7b4b1364529f3b61b53d6aeafa4d90ae8550a3a310b21159d",
+    "text": "Tags on Azure charges, including tags that serverless usage policies add to Azure billing records, are attribution evidence. A charge with no tag is unknown, not unassigned by default."
+  }
+}

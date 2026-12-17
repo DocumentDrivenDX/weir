@@ -1,0 +1,36 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-20x9h243b4wb6tp3y0sj",
+  "intake": "parsed",
+  "key": "dbx-cost-system-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "how-to-read-the-usage-table",
+    "label": "section",
+    "value": "“How to read the usage table​”, para. 4"
+  },
+  "passage": "psg-05mq3ynrt2m5de0bxvev",
+  "quotation": "The custom_tags column includes tags applied to the compute resource associated with the usage. This also includes tags added by serverless usage policies so you can attribute serverless usage.",
+  "retired": {
+    "reason": "Re-anchoring after source titles were corrected",
+    "stamp": {
+      "at": "2026-12-11T22:46:05Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "b3a5fbdca0f4b5bfcf8837480a2358931c74b5f1e3d6dd75c150e62d09d2dca6",
+    "text": "Weir reports, for each product, the share of usage that carries an attribution tag and lists the largest untagged usage."
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "created": {
+    "at": "2026-12-11T22:42:46Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-tfs3t03wnc698b5ts3vc",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "page_dates": [
+    {
+      "date": "2025-06-26",
+      "from": "meta_ms_date",
+      "says": "modified",
+      "written": "2025-06-26T00:00:00Z"
+    }
+  ],
+  "retrieved_at": "2026-12-11T22:42:46Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "d3a76af7cfb23841f1fb8bd467b22cd9e1d415e83c13dfe40f44e638c74dc4ec",
+  "size": 93623,
+  "source": "src-h81c8af67hnpvjew5a35",
+  "url": "https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-focus"
+}

@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 519,
+      "index": 2,
+      "page_sha256": "88917bd8d2169c8334bbe924e69bee28eb7954c8fbabe9c3f03fe271ca81752f",
+      "start": 409,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-dssd9tmvys8d510xzezp",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "how-to-read-the-usage-table",
+    "label": "section",
+    "value": "“How to read the usage table​”, para. 3"
+  },
+  "quote": {
+    "exact": "The identity_metadata column includes information about the user or service principal that incurred the usage."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-pzerwwj4qr7ehv4fg4yd",
+  "source_record_sha256": "595b239766c6b6944ce5e57526d76a0d650ea48da7b26791d49ade3d0e1b1bab",
+  "text": "txt-98j2nkxt2nnykcbpa93n"
+}

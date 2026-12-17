@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 355,
+      "index": 6,
+      "page_sha256": "7291847367bc0a7259f191deab0a7647b0ce7ef3cf6780387baaad07ea870e78",
+      "start": 246,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-n43dpcd0h9hjvn7w07mv",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "-analyze-serverless-usage-policy-tags-in-the-billing-records",
+    "label": "section",
+    "value": "“Analyze serverless usage policy tags in the billing records​”, para. 2"
+  },
+  "quote": {
+    "exact": "If a notebook is run as part of a job, only the job's serverless usage policy is applied to the usage record."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-2trqvc3zk4bxttqw5ea8",
+  "source_record_sha256": "75f9c3dd1234b5307a1bb1b5c1c7a1ccda018feb289ec9f9a7669c8ffc98595b",
+  "text": "txt-xn69etnj0cjhr4pad1hj"
+}

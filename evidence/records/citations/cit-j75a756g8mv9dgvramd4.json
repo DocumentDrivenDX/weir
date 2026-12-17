@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:45:02Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-j75a756g8mv9dgvramd4",
+  "intake": "parsed",
+  "key": "gcp-export-bigquery",
+  "kind": "citation",
+  "locator": {
+    "anchor": "setup",
+    "label": "section",
+    "value": "“Set up Cloud Billing data export to BigQuery”, para. 3"
+  },
+  "passage": "psg-2jwsyrwy95aqjsjnjxhy",
+  "quotation": "The FOCUS usage cost export is an immutable BigQuery dataset that contains your detailed usage cost data normalized using the FinOps Open Cost and Usage Specification (FOCUS) standards.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "1c45c44689c8f05da3376df5e912c32204e19d47576aa6884a10bb575fd8e743",
+    "text": "The Google Cloud connector reads the FOCUS usage cost export in BigQuery, which is in Preview. It falls back to the detailed usage cost export, which carries resource-level cost, when the FOCUS export is absent."
+  }
+}

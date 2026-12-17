@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-x30pb2q9wp4prmgw70n9",
+  "intake": "parsed",
+  "key": "dbx-cost-system-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "attribute-costs-to-the-compute-resource-owner",
+    "label": "section",
+    "value": "“Attribute costs to the compute resource owner​”, para. 1"
+  },
+  "passage": "psg-56807n1jc7n45yg5asmy",
+  "quotation": "you can join the usage table with the compute.clusters table to find out which compute resource owners in your account are using the most DBUs.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "39f4272c4edb857337862ca850e3c3bb322df939d9763efcaab1dc04bada1d32",
+    "text": "Tags from serverless usage policies reach only serverless usage that starts after a policy change, are not applied to classic compute, and are not inherited by pipelines triggered by jobs, so Weir treats a missing tag as unknown attribution and resolves classic compute by other evidence such as the compute owner."
+  }
+}

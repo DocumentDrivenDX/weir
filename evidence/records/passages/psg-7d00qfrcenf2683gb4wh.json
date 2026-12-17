@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 764,
+      "index": 1,
+      "page_sha256": "087da83fbf37c5ed7507c3fb737c07f2d4f2a0f25a60d4bff3d7b24f6c4565ca",
+      "start": 640,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-7d00qfrcenf2683gb4wh",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "tag-compute-and-workloads-for-cost-attribution",
+    "label": "section",
+    "value": "“Tag compute and workloads for cost attribution”, para. 2"
+  },
+  "quote": {
+    "exact": "Each usage record stores the tags that apply when the usage occurs, so usage that ran before you added a tag stays untagged."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-av9mqps5tnn5n66c5bg9",
+  "source_record_sha256": "1e6a186f17670d37b94b6fa0c31bdf00dd29f25c845cd628adea65762d0f04e8",
+  "text": "txt-jd34vzmvh1bv0ne7fdq0"
+}

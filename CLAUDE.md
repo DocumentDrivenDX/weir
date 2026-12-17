@@ -3,6 +3,13 @@
 See README.md for what Weir is and CONTRIBUTING.md for the rules every change
 follows.
 
+## Governance
+
+Weir is governed by HELIX: `.helix.yml` marks `docs/helix/` as the flow root.
+Vision and research are in `docs/helix/00-discover/`; the PRD, concerns and
+parking lot are in `docs/helix/01-frame/`. Next step is `frame` (feature specs
+and user stories), then `design`. Answer the PRD's open questions there.
+
 ## Commands
 
 - `uv sync` installs; `uv run weir ...` runs the CLI.

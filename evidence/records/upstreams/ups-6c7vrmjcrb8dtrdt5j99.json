@@ -1,0 +1,30 @@
+{
+  "created": {
+    "at": "2026-12-11T22:42:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-6c7vrmjcrb8dtrdt5j99",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "page_dates": [
+    {
+      "date": "2026-09-28",
+      "from": "meta_ms_date",
+      "says": "modified",
+      "written": "2026-09-28T00:00:00Z"
+    }
+  ],
+  "retrieved_at": "2026-12-11T22:42:48Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "5032cec019b5bfdc39b8a102c7711af5f0aedf879f8b11f65e4056ac41736086",
+  "size": 55796,
+  "source": "src-8431ahz57nc0pc35cxt5",
+  "url": "https://learn.microsoft.com/en-us/azure/databricks/admin/usage/budget-policies"
+}

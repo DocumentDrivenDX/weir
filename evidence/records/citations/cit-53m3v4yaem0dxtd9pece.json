@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:45:02Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-53m3v4yaem0dxtd9pece",
+  "intake": "parsed",
+  "key": "gcp-export-bigquery",
+  "kind": "citation",
+  "locator": {
+    "anchor": "devsite-collections-dropdown",
+    "label": "section",
+    "value": "“Export Cloud Billing data to BigQuery Stay organized with collections Save and categorize content based on your preferences.”, para. 2"
+  },
+  "passage": "psg-t1wq8fqwmr5q5hk6w5jb",
+  "quotation": "we recommend that you enable Cloud Billing data export to BigQuery at the same time that you create a Cloud Billing account.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "7665365ac1bcc0eb7960b81bb8de2449395530bb47a6423b538e0e0b536d16c9",
+    "text": "The operator enables the export for each billing account. Weir never enables it. A billing account with no export is reported as a gap, not as zero cost."
+  }
+}

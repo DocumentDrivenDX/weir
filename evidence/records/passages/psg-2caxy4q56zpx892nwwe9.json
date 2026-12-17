@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 91,
+      "index": 1,
+      "page_sha256": "375c078eb99c934548a09829adaad6ab2e50c1d7de90a40f2ce6a4bf51686d16",
+      "start": 57,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-2caxy4q56zpx892nwwe9",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "attribute-usage-with-serverless-usage-policies",
+    "label": "section",
+    "value": "“Attribute usage with serverless usage policies”, para. 2"
+  },
+  "quote": {
+    "exact": "This feature is in Public Preview."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-8431ahz57nc0pc35cxt5",
+  "source_record_sha256": "abad6e3c353458ad60618debf47eefad7d8cc420ca6fbad6d7340590b38f7014",
+  "text": "txt-n6ss7x660bxrhr0hwm4r"
+}

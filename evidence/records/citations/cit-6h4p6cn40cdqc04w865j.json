@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:45:02Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-6h4p6cn40cdqc04w865j",
+  "intake": "parsed",
+  "key": "azdbx-tag-compute-jobs",
+  "kind": "citation",
+  "locator": {
+    "anchor": "-verify-the-tags",
+    "label": "section",
+    "value": "“Verify the tags”, para. 1"
+  },
+  "passage": "psg-segt7b5r6kgb7fd3edw4",
+  "quotation": "Usage records typically appear within 12 hours.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "9f27063526c2c8cca252c171082b3d82205e1f236b4937cfebe65bbc25a56d7a",
+    "text": "Usage records reach the platform's tables after a delay, so recent days are provisional."
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "created": {
+    "at": "2026-12-10T20:51:56Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-je3y2wgjpn7dyy6apj3e",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "retrieved_at": "2026-12-10T20:51:56Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "27be4086d080f76c451777fd7fe6747ca1bddac425b99d06109dfc5188e36cbd",
+  "size": 33997,
+  "source": "src-xa42x9hzf9373qb5xwz5",
+  "url": "https://docs.databricks.com/aws/en/admin/account-settings/usage"
+}
