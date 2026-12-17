@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-wcr8pzge42p0bgrq1sd2",
+  "intake": "parsed",
+  "key": "dbx-cost-system-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "how-to-read-the-usage-table",
+    "label": "section",
+    "value": "“How to read the usage table​”, para. 4"
+  },
+  "passage": "psg-05mq3ynrt2m5de0bxvev",
+  "quotation": "The custom_tags column includes tags applied to the compute resource associated with the usage. This also includes tags added by serverless usage policies so you can attribute serverless usage.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "8c1a010fc289482971dc1892652ef86d81004c348dd5aedd28783c786b1b1e87",
+    "text": "The Databricks connector reads the billable usage system table, whose records attribute usage to resources, identities and products, and keeps the resource, identity, tag and product columns as attribution evidence."
+  }
+}

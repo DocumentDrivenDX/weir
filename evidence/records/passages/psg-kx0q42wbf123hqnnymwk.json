@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 363,
+      "index": 3,
+      "page_sha256": "d8dbf8df4d9539f634530f3f13b20f4054ab2be04e41e19a379ccb20d2f4a9d8",
+      "start": 280,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-kx0q42wbf123hqnnymwk",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "operationalize-billing-data",
+    "label": "section",
+    "value": "“Operationalize billing data​”, para. 2"
+  },
+  "quote": {
+    "exact": "You can also add alerts to your queries to help you stay informed about usage data."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-pzerwwj4qr7ehv4fg4yd",
+  "source_record_sha256": "595b239766c6b6944ce5e57526d76a0d650ea48da7b26791d49ade3d0e1b1bab",
+  "text": "txt-98j2nkxt2nnykcbpa93n"
+}

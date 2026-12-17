@@ -1,0 +1,22 @@
+{
+  "created": {
+    "at": "2026-12-10T20:51:56Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-gwpys9y2scdagsn27cqq",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "retrieved_at": "2026-12-10T20:51:56Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "0b7db027440cbe860cfa60739f22d5a9cef5a513097bd1c7d29930d7548f8894",
+  "size": 102693,
+  "source": "src-pzerwwj4qr7ehv4fg4yd",
+  "url": "https://docs.databricks.com/aws/en/admin/usage/system-tables"
+}

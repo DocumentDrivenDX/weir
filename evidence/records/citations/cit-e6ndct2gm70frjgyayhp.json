@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:44:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-e6ndct2gm70frjgyayhp",
+  "intake": "parsed",
+  "key": "az-focus-schema",
+  "kind": "citation",
+  "locator": {
+    "anchor": "focus-cost-and-usage-details-file-schema",
+    "label": "section",
+    "value": "“FOCUS cost and usage details file schema”, para. 1"
+  },
+  "passage": "psg-gvhjv07vegmb40shwken",
+  "quotation": "The FOCUS version of the cost and usage details file uses columns, values, and semantics as they're defined in the FinOps Open Cost and Usage Specification (FOCUS) project.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "65c9081b7571a7a38a2cdacad19b56aae6a0573e11a0b6e60fe3547047e6940c",
+    "text": "The Azure connector reads the FOCUS cost and usage details files that the operator's own Azure export writes to storage. Weir documents the export but never creates it. The connector names the FOCUS versions it accepts and rejects a file in a version it does not know. Azure offers more than one version of this file, and they differ in details such as date formatting."
+  }
+}

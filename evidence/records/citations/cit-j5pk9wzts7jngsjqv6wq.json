@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-j5pk9wzts7jngsjqv6wq",
+  "intake": "parsed",
+  "key": "dbx-cost-system-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "join-the-pricing-with-usage-tables",
+    "label": "section",
+    "value": "“Join the pricing with usage tables​”, para. 1"
+  },
+  "passage": "psg-ad5sa3s0s384v4rkzj2t",
+  "quotation": "The list_prices table includes list prices over time for each available SKU. You can join the usage table to view the listing cost of certain usage.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "ff875c2cbea12c71be1d3132e5bd8b73d04fda690b289e05dac6650538d05ca1",
+    "text": "Where a usage line carries no cost, the connector estimates it from the list price in force over the usage period and labels it a list-price estimate, and it prefers the platform's precomputed cost table once its coverage is confirmed."
+  }
+}

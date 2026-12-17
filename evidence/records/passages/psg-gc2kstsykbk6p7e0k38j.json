@@ -1,0 +1,32 @@
+{
+  "anchor": [
+    {
+      "end": 344,
+      "index": 1,
+      "page_sha256": "a323ef2d8e8eec4dbd8a0095470245a47043999d4cbcbfb596208dcd5f5dcbc7",
+      "start": 289,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:46:05Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-gc2kstsykbk6p7e0k38j",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "label": "section",
+    "value": "“What you’ll learn”, para. 4"
+  },
+  "quote": {
+    "exact": "Prevent excessive use of resources and control spending"
+  },
+  "schema": "stemma.record/0",
+  "source": "src-9m39skadg3h6bntdpa01",
+  "source_record_sha256": "09102ef5c4d3e9ff8edee4045fb3a8399a08dd0638b6845ae68e6b4243c5f6dc",
+  "text": "txt-11f5ex3t3wjhhtjgyv7t"
+}

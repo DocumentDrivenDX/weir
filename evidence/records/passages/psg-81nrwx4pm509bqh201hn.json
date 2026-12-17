@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 1484,
+      "index": 8,
+      "page_sha256": "adaa79ceaeb3b38527e7307fe32baabe2687f096f2811c2e83d16ce262206b68",
+      "start": 1369,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-81nrwx4pm509bqh201hn",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "known-limitations",
+    "label": "section",
+    "value": "“Known limitations​”, para. 10"
+  },
+  "quote": {
+    "exact": "Pipelines triggered by jobs do not inherit the job's serverless usage policy. Users must set the pipeline's policy."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-2trqvc3zk4bxttqw5ea8",
+  "source_record_sha256": "75f9c3dd1234b5307a1bb1b5c1c7a1ccda018feb289ec9f9a7669c8ffc98595b",
+  "text": "txt-xn69etnj0cjhr4pad1hj"
+}

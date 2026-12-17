@@ -1,0 +1,43 @@
+{
+  "anchor": [
+    {
+      "end": 298,
+      "index": 2,
+      "page_sha256": "fdd84e6aa6f6268448395226ac8da5fda144bff19ca96dac1d3997b6a186a930",
+      "start": 208,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-fztt3taxypet8rcpwnsq",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "import-a-usage-dashboard",
+    "label": "section",
+    "value": "“Import a usage dashboard​”, para. 1"
+  },
+  "quote": {
+    "exact": "By default, the dashboards contain usage breakdowns by product, SKU name, and custom tags."
+  },
+  "retired": {
+    "reason": "Re-anchoring after source titles were corrected",
+    "stamp": {
+      "at": "2026-12-11T22:46:05Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
+  "schema": "stemma.record/0",
+  "source": "src-xa42x9hzf9373qb5xwz5",
+  "source_record_sha256": "aaf169634a95eeaafeed6f59f010c83725fc2cdf8db5aba93d3aff9b7992d6b3",
+  "text": "txt-byqmck7hfrtj5vvs23ty"
+}

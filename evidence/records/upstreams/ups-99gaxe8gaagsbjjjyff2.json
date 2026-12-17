@@ -1,0 +1,22 @@
+{
+  "created": {
+    "at": "2026-12-10T20:51:56Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-99gaxe8gaagsbjjjyff2",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "retrieved_at": "2026-12-10T20:51:56Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "7da8eb248481db924794e51ed39946d990228b4b82263a740eee1b1ed95d545b",
+  "size": 30902,
+  "source": "src-2trqvc3zk4bxttqw5ea8",
+  "url": "https://docs.databricks.com/aws/en/admin/usage/budget-policies"
+}

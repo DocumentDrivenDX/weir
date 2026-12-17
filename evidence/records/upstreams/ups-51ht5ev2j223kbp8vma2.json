@@ -1,0 +1,22 @@
+{
+  "created": {
+    "at": "2026-12-11T22:42:48Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-51ht5ev2j223kbp8vma2",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "retrieved_at": "2026-12-11T22:42:48Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "ac26d82c70abc27be0e36604771f4a73003b7f2802e0f0cb2125a8b9f1c1a1fe",
+  "size": 180624,
+  "source": "src-jck7p3et3qtbp2nnb6g7",
+  "url": "https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables"
+}

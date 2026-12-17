@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 825,
+      "index": 4,
+      "page_sha256": "a80845f51c56e6dc21499fa28f7303643cf81e6581d5af2b4ade59d318d73901",
+      "start": 722,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-apayyb194qdp0d2svt3m",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "manage-serverless-usage-policy-permissions",
+    "label": "section",
+    "value": "“Manage serverless usage policy permissions”, para. 4"
+  },
+  "quote": {
+    "exact": "If a user doesn't select a policy, the setting defaults to whichever policy comes first alphabetically."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-8431ahz57nc0pc35cxt5",
+  "source_record_sha256": "abad6e3c353458ad60618debf47eefad7d8cc420ca6fbad6d7340590b38f7014",
+  "text": "txt-n6ss7x660bxrhr0hwm4r"
+}

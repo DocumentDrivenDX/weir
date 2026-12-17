@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 702,
+      "index": 0,
+      "page_sha256": "b0f3d5b70c417b53a0bbd3b29438763bea8c1ecad9837179039ae50f09136cdf",
+      "start": 578,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-t1wq8fqwmr5q5hk6w5jb",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "devsite-collections-dropdown",
+    "label": "section",
+    "value": "“Export Cloud Billing data to BigQuery Stay organized with collections Save and categorize content based on your preferences.”, para. 2"
+  },
+  "quote": {
+    "exact": "we recommend that you enable Cloud Billing data export to BigQuery at the same time that you create a Cloud Billing account."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-gennbb3pbs4w36qyqmwy",
+  "source_record_sha256": "1a32e98956b908e75df2cf8eaa5ad6eae537c180353655b4b1a62e4c244e0a1f",
+  "text": "txt-a7gcxcq38tqvyrdtw85x"
+}

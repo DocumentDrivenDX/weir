@@ -54,6 +54,38 @@ re-deriving.
 - **What erg learned about scope.** erg grew to cover host telemetry, desktop activity, fleet delivery and a central warehouse. Its own cost analysis (Source 1, item 9) found that the central path was the expensive part. Weir keeps erg's accounting ideas and none of its capture or delivery machinery.
 - **Boundary.** erg captures agent sessions on machines. Weir should read erg's cost and usage records as one more connector. How it reads them is an open question in the PRD.
 
+## Source 3: Databricks cost-control resources (2026-12)
+
+The operator supplied six Databricks resources: two videos, two documentation pages, a product tour and a serverless-policy page. The four pages were captured with Stemma; the source records and cited passages are in `evidence/` (the full page text is not committed, see its README); the videos were not captured, because their text is not available to Stemma without a transcript. The pages are the AWS editions.
+
+What they add to the requirements, each now in the PRD's Databricks Connector subsystem:
+
+- Usage is attributed through resource, identity, tag and product columns, which Weir keeps as evidence.
+- Costs come from a price table joined by time window, or from a precomputed cost table that is still in Beta.
+- The platform limits how long usage data stays available, which is a reason for Weir to keep its own history.
+- The platform's preventive controls (compute policies, serverless usage policies, budgets) work by tagging, and they have gaps: classic compute, pipelines started by jobs, existing assets and a default policy chosen alphabetically. Weir does not manage these controls. It reports how well tags cover the usage, which is the measurable part.
+- The platform offers alerts on its own queries. They cover one platform only, so they do not replace cross-provider anomaly detection.
+
+## Source 4: the operator's estate and the data it generates (2026-12-11)
+
+The operator's own Azure, Databricks and Google Cloud accounts were surveyed with read-only calls. Counts, names, identifiers and amounts are deliberately left out of this public note; only patterns are kept. The raw findings stay outside the repository.
+
+- Azure: several subscriptions under Microsoft Customer Agreements, with more than one billing account visible. One subscription holds nearly all of the Databricks workspaces and, by a wide margin, most of the observed monthly spend. Budgets exist on most subscriptions but not all. Azure OpenAI accounts exist.
+- Azure Databricks: several workspaces, mostly in a hybrid mode with one serverless-only. The billing, compute, lakeflow, query and access system schemas are enabled, so usage records are already being generated. The SQL warehouses are small and serverless, and all were stopped at survey time, so reading usage wakes one and bills for it.
+- Azure cost API: a pass over every subscription was throttled on about half of the calls even with a pause between them, which matches the earlier session's experience.
+- Azure cost exports: not confirmed either way.
+- Google Cloud: very many projects, few with billing enabled, spread over several billing accounts. No billing export dataset was found in any project that could be listed, so no Google Cloud cost data is being generated for Weir to read yet.
+
+What follows from it, now in the PRD: release 1 reads Azure and Databricks (the data exists); Azure is read from FOCUS exports and not from the throttled API (FR-34, FR-35); Azure's invoice is the money of record and Databricks rows only attribute it (FR-36); one daily warehouse query reads Databricks and its cost is recorded (FR-38); Google Cloud is release 2 and waits for an export the operator enables (FR-41 to FR-43).
+
+## Source 5: Azure and Google Cloud documentation (2026-12-11)
+
+Five pages were captured with Stemma into `evidence/`: the Azure FOCUS cost and usage details schema, two Azure Databricks pages on tagging and serverless usage policies, and two Google Cloud pages on billing export to BigQuery.
+
+- Azure exports cost data in FOCUS format, and the file comes in more than one version. The Azure Databricks pages agree with the AWS pages on the points that matter here: tags are stored with each usage record, policies are not retroactive and do not tag classic compute, and serverless policy tags also reach Azure's billing records.
+- Google Cloud's FOCUS export is in Preview. An export must be enabled per billing account and holds data only from enablement unless the dataset is multi-region.
+- A search summary also said that, on Azure, the system tables cover Databricks units while the full bill adds virtual machines, disks and network for classic compute, and that serverless units already include the machines. No captured page states this, so it is held as an open question in the PRD and not cited.
+
 ## Prior art
 
 Searched 2026-12-10.
@@ -66,5 +98,7 @@ Searched 2026-12-10.
 ## What this note does not establish
 
 - Whether Anthropic's and OpenAI's admin reports carry enough dimension (per key, per user, per project) to attribute without extra mapping.
-- Whether Databricks billing can be read without a running warehouse. An export or a cheaper read path would remove finding 9 for that connector.
-- Which FOCUS release Weir targets. The scaffold says FOCUS without a version.
+- Whether a cheaper way than a daily warehouse query exists for reading Databricks usage. The operator chose the daily query; an export job inside Databricks is parked.
+- Which FOCUS release Weir targets. The scaffold says FOCUS without a version. Azure's export offers up to a preview of 1.2 and Google Cloud's FOCUS export is in Preview.
+- What the Databricks usage tables actually contain for this estate. They were not queried, because a query wakes a billed warehouse; only the existence of the system schemas was confirmed.
+- Whether any Azure cost export already exists, and how much of the Azure Databricks bill is classic compute that can be tied to a workspace.

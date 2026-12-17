@@ -1,0 +1,35 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-wqtjpk7tb831ws85ps40",
+  "intake": "parsed",
+  "key": "dbx-serverless-usage-policies",
+  "kind": "citation",
+  "locator": {
+    "label": "section",
+    "value": "“Attribute usage with serverless usage policies”, para. 4"
+  },
+  "passage": "psg-gwqzc7d3v53ffr9qqj6r",
+  "quotation": "The tags are logged in your billing records, allowing you to attribute serverless usage to specific budgets.",
+  "retired": {
+    "reason": "Re-anchoring after source titles were corrected",
+    "stamp": {
+      "at": "2026-12-11T22:46:05Z",
+      "by": {
+        "kind": "model",
+        "name": "claude-sonnet-5-5"
+      }
+    }
+  },
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "b3a5fbdca0f4b5bfcf8837480a2358931c74b5f1e3d6dd75c150e62d09d2dca6",
+    "text": "Weir reports, for each product, the share of usage that carries an attribution tag and lists the largest untagged usage."
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-v9snh9k2h7exnxg77av2",
+  "intake": "parsed",
+  "key": "dbx-serverless-usage-policies",
+  "kind": "citation",
+  "locator": {
+    "anchor": "known-limitations",
+    "label": "section",
+    "value": "“Known limitations​”, para. 10"
+  },
+  "passage": "psg-81nrwx4pm509bqh201hn",
+  "quotation": "Pipelines triggered by jobs do not inherit the job's serverless usage policy. Users must set the pipeline's policy.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "39f4272c4edb857337862ca850e3c3bb322df939d9763efcaab1dc04bada1d32",
+    "text": "Tags from serverless usage policies reach only serverless usage that starts after a policy change, are not applied to classic compute, and are not inherited by pipelines triggered by jobs, so Weir treats a missing tag as unknown attribution and resolves classic compute by other evidence such as the compute owner."
+  }
+}

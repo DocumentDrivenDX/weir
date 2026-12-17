@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 12001,
+      "index": 3,
+      "page_sha256": "6c95c2ddaf3e5091c13012c9e658f9f842cce856ab23c74003e8c928b48751cf",
+      "start": 11933,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-kygqx9ftsmeyqdfpcqe0",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "note-version-10r2",
+    "label": "section",
+    "value": "“Note: Version 1.0r2”, para. 1"
+  },
+  "quote": {
+    "exact": "The 1.0r2 dataset is still aligned with the FOCUS 1.0 specification."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-h81c8af67hnpvjew5a35",
+  "source_record_sha256": "0ab6f1709ee85e42b6d1350b98c26a50259ca42618e6d6584e0f9da6f1639c81",
+  "text": "txt-91766k3b65149gzqrrkx"
+}

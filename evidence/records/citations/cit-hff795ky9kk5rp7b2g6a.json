@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-hff795ky9kk5rp7b2g6a",
+  "intake": "parsed",
+  "key": "dbx-cost-system-tables",
+  "kind": "citation",
+  "locator": {
+    "anchor": "how-to-read-the-usage-table",
+    "label": "section",
+    "value": "“How to read the usage table​”, para. 1"
+  },
+  "passage": "psg-mrdhgnhm62xgb452hx41",
+  "quotation": "Every billing record includes columns that attribute the usage amount to the specific resources, identities, and products involved.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "8c1a010fc289482971dc1892652ef86d81004c348dd5aedd28783c786b1b1e87",
+    "text": "The Databricks connector reads the billable usage system table, whose records attribute usage to resources, identities and products, and keeps the resource, identity, tag and product columns as attribution evidence."
+  }
+}

@@ -22,7 +22,7 @@ already fix the stack, so those rows are `operator-override`.
 | code-shape-ceilings | library (shipped-default) | all | Keeps a small tool small | Greenfield ceilings |
 | security-owasp | library | area:connector | Reads credentials and sensitive spend data | Read-only identities; no secrets in the repo; no real billing data in fixtures |
 | scope-discipline | library | all | The goal is "tightly scoped"; erg's growth is the cautionary case | Non-goals in the vision are enforced; new capability enters through the parking lot |
-| resilience | library | area:connector | Provider APIs rate-limit and publish late | Backoff, incremental fetch, provisional recent periods |
+| resilience | library | area:connector | Provider APIs rate-limit and publish late | Backoff, incremental fetch, provisional recent periods; prefer file exports to rate-limited query APIs |
 | relational-data-modeling | library (shipped-default) | area:store | PostgreSQL holds charges, attribution catalog and rule versions | Stable keys; numeric(money) columns, never float; migrations in the repo; idempotent upserts on source identity and revision |
 
 ## Project Overrides
@@ -60,4 +60,4 @@ already fix the stack, so those rows are `operator-override`.
 | Conflict | Resolution |
 |----------|------------|
 | Postgres as the store vs near-zero idle cost | Weir takes a connection string and owns only its schema; the operator picks scale-to-zero or an existing instance (PRD FR-25) |
-| Zero idle cost vs reading a warehouse-backed usage table | Prefer exports; any warehouse read is one batched, incremental query with its cost stated in the connector docs |
+| Zero idle cost vs reading a warehouse-backed usage table | Prefer exports; any warehouse read is one batched, incremental query with its cost stated in the connector docs. Databricks is read by one daily query on an existing smallest warehouse and Weir records that cost as a line of its own (PRD FR-38) |

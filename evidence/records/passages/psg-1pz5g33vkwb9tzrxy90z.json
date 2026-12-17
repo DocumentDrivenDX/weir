@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 485,
+      "index": 5,
+      "page_sha256": "c186481521a2dd99b76deab5049e7b6191406608f26a191ba418aa0659dbfdd3",
+      "start": 350,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-10T20:52:21Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-1pz5g33vkwb9tzrxy90z",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "update-a-serverless-usage-policy",
+    "label": "section",
+    "value": "“Update a serverless usage policy​”, para. 7"
+  },
+  "quote": {
+    "exact": "Policy changes are only applied to usage initiated after the policy update. They are not applied to currently running serverless usage."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-2trqvc3zk4bxttqw5ea8",
+  "source_record_sha256": "75f9c3dd1234b5307a1bb1b5c1c7a1ccda018feb289ec9f9a7669c8ffc98595b",
+  "text": "txt-xn69etnj0cjhr4pad1hj"
+}

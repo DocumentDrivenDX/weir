@@ -1,0 +1,8 @@
+{
+  "documents": [
+    "../docs/**/*.md"
+  ],
+  "format": 0,
+  "project_id": "wn4dy5m6t9zm2bwqwmd3",
+  "schema": "stemma.project/0"
+}

@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 3470,
+      "index": 1,
+      "page_sha256": "f553e5daa25ce38870c83da3818ce34ac4173087b430148f8537481b8bbaf6f7",
+      "start": 3380,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-d3mf2zwywjmp1vjj3rvh",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "data-availability",
+    "label": "section",
+    "value": "“Data availability”, para. 4"
+  },
+  "quote": {
+    "exact": "Google Cloud billing data isn't added retroactively for non-multi-region dataset locations"
+  },
+  "schema": "stemma.record/0",
+  "source": "src-jck7p3et3qtbp2nnb6g7",
+  "source_record_sha256": "9436d4a371a5f770c52acb93b590c668457ced71b41c5b46e4310cb38ff286b1",
+  "text": "txt-11dpbr0dkrjg2mem41nw"
+}

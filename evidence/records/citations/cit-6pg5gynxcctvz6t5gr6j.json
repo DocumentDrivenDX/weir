@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:46:13Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-6pg5gynxcctvz6t5gr6j",
+  "intake": "parsed",
+  "key": "dbx-usage-dashboard",
+  "kind": "citation",
+  "locator": {
+    "anchor": "import-a-usage-dashboard",
+    "label": "section",
+    "value": "“Import a usage dashboard​”, para. 27"
+  },
+  "passage": "psg-f3h19drq0jwv502rdfz3",
+  "quotation": "The dashboard's data is subject to the usage table's retention policies.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "6b4493294d9e40ebeee050e2608f895ce414cbba5ee7627c6616fcae9444b6ee",
+    "text": "The platform's usage data is subject to retention policies, so Weir keeps its own history from the first run."
+  }
+}

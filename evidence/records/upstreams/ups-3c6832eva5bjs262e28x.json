@@ -1,0 +1,22 @@
+{
+  "created": {
+    "at": "2026-12-10T20:51:56Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "ups-3c6832eva5bjs262e28x",
+  "kind": "upstream",
+  "media_type": "text/html",
+  "retrieved_at": "2026-12-10T20:51:56Z",
+  "retrieved_by": {
+    "kind": "model",
+    "name": "claude-sonnet-5-5"
+  },
+  "schema": "stemma.record/0",
+  "sha256": "e86b8fa2fbdf5971693d3fa7b83341b3264687ce390aabef8c29c61902e1ad21",
+  "size": 778493,
+  "source": "src-9m39skadg3h6bntdpa01",
+  "url": "https://www.databricks.com/resources/demos/tours/lakehouse-platform/create-cluster-policy-to-restrict-users"
+}

@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-11T22:45:02Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-35xvj9bq3cmds3qy7htc",
+  "intake": "parsed",
+  "key": "azdbx-tag-compute-jobs",
+  "kind": "citation",
+  "locator": {
+    "anchor": "tag-compute-and-workloads-for-cost-attribution",
+    "label": "section",
+    "value": "“Tag compute and workloads for cost attribution”, para. 2"
+  },
+  "passage": "psg-7d00qfrcenf2683gb4wh",
+  "quotation": "Each usage record stores the tags that apply when the usage occurs, so usage that ran before you added a tag stays untagged.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "2045a3579f1cdd0c175818337c7572de2fe50c95515732cd4ae75bb40b250b4a",
+    "text": "Usage that ran before a tag was added stays untagged. Weir does not back-fill tags into history; a later mapping rule may attribute it."
+  }
+}

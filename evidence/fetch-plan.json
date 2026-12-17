@@ -1,0 +1,40 @@
+{
+ "captures": [
+  {
+   "source": "dbx-cost-system-tables",
+   "url": "https://docs.databricks.com/aws/en/admin/usage/system-tables"
+  },
+  {
+   "source": "dbx-usage-dashboard",
+   "url": "https://docs.databricks.com/aws/en/admin/account-settings/usage"
+  },
+  {
+   "source": "dbx-serverless-usage-policies",
+   "url": "https://docs.databricks.com/aws/en/admin/usage/budget-policies"
+  },
+  {
+   "source": "dbx-cluster-policy-demo",
+   "url": "https://www.databricks.com/resources/demos/tours/lakehouse-platform/create-cluster-policy-to-restrict-users"
+  },
+  {
+   "source": "az-focus-schema",
+   "url": "https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-focus"
+  },
+  {
+   "source": "azdbx-tag-compute-jobs",
+   "url": "https://learn.microsoft.com/en-us/azure/databricks/getting-started/starter-journey/cost-monitoring/tag-compute-and-jobs"
+  },
+  {
+   "source": "azdbx-usage-policies",
+   "url": "https://learn.microsoft.com/en-us/azure/databricks/admin/usage/budget-policies"
+  },
+  {
+   "source": "gcp-export-bigquery",
+   "url": "https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery"
+  },
+  {
+   "source": "gcp-export-tables",
+   "url": "https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables"
+  }
+ ]
+}

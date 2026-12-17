@@ -1,0 +1,26 @@
+{
+  "created": {
+    "at": "2026-12-10T20:53:31Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "document": "../docs/helix/01-frame/prd.md",
+  "id": "cit-58tq6z3dp6whjyjar1sd",
+  "intake": "parsed",
+  "key": "dbx-serverless-usage-policies",
+  "kind": "citation",
+  "locator": {
+    "anchor": "update-a-serverless-usage-policy",
+    "label": "section",
+    "value": "“Update a serverless usage policy​”, para. 7"
+  },
+  "passage": "psg-1pz5g33vkwb9tzrxy90z",
+  "quotation": "Policy changes are only applied to usage initiated after the policy update. They are not applied to currently running serverless usage.",
+  "schema": "stemma.record/0",
+  "sentence": {
+    "sha256": "39f4272c4edb857337862ca850e3c3bb322df939d9763efcaab1dc04bada1d32",
+    "text": "Tags from serverless usage policies reach only serverless usage that starts after a policy change, are not applied to classic compute, and are not inherited by pipelines triggered by jobs, so Weir treats a missing tag as unknown attribution and resolves classic compute by other evidence such as the compute owner."
+  }
+}

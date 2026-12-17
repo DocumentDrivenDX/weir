@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 179,
+      "index": 8,
+      "page_sha256": "759ce602719b8379c60ad7d6afa80c5423d59f539c34d13f74641ac96bc6c74b",
+      "start": 132,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-segt7b5r6kgb7fd3edw4",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "-verify-the-tags",
+    "label": "section",
+    "value": "“Verify the tags”, para. 1"
+  },
+  "quote": {
+    "exact": "Usage records typically appear within 12 hours."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-av9mqps5tnn5n66c5bg9",
+  "source_record_sha256": "1e6a186f17670d37b94b6fa0c31bdf00dd29f25c845cd628adea65762d0f04e8",
+  "text": "txt-jd34vzmvh1bv0ne7fdq0"
+}

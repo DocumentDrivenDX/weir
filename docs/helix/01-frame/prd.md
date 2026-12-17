@@ -14,7 +14,8 @@ kind: product
 Weir is a command-line tool that reads billing data from clouds (Azure, Google Cloud), a data platform (Databricks), AI APIs (Anthropic, OpenAI) and coding-agent ledgers (erg), normalizes it to FOCUS records, and attributes each charge to a user, client and project through operator-owned rules.
 It serves operators of small teams and consultancies. It exists because spend is discovered at invoice time, prepaid commitments hide growth, and attribution takes hand-written queries.
 It runs as a scheduled one-shot job on PostgreSQL with near-zero idle cost. Top measures: charges attributed within a day, 95% of cost with a known owner, reconciliation within 1% of provider totals.
-This document is a first draft from two sources, recorded in the research note. Every number is a hypothesis until the operator confirms it.
+Release 1 reads Azure, Databricks and Anthropic; Google Cloud is release 2, because no Google Cloud billing export exists yet to read.
+This document is a first draft from the sources recorded in the research note. Every number is a hypothesis until the operator confirms it.
 
 ## Problem and Goals
 
@@ -73,7 +74,7 @@ See the vision. In short: no session or host capture, no server or dashboard in 
 
 ### Must Have (P0)
 
-1. Connectors for Azure, Databricks and Anthropic that yield `CostRecord`s; one more for Google Cloud or OpenAI if the first three prove the model.
+1. Release 1: connectors for Azure, Databricks and Anthropic that yield `CostRecord`s. Release 2: Google Cloud, then OpenAI if the first connectors prove the model.
 2. Basis and provenance on every amount; unknown is never zero.
 3. Attribution rules with preview, versioning, an unattributed remainder and conservation of totals.
 4. A weekly spend report by client, project and source, with attribution coverage.
@@ -112,13 +113,40 @@ See the vision. In short: no session or host capture, no server or dashboard in 
 - **FR-11** — Each connector states what its read costs on the provider side. A read that needs a compute resource is one batched, incremental query.
 - **FR-12** — A run reports, per source, the periods fetched, the rows read and any gap.
 
+### Subsystem: Azure Connector
+
+- **FR-34** — The Azure connector reads the FOCUS cost and usage details files that the operator's own Azure export writes to storage. Weir documents the export but never creates it. The connector names the FOCUS versions it accepts and rejects a file in a version it does not know. Azure offers more than one version of this file, and they differ in details such as date formatting.
+- **FR-35** — The Azure cost query API is a fallback that fills a gap the files leave, never the main path. It is called with backoff and one scope at a time, because it rate-limits.
+- **FR-36** — For spend on Azure Databricks, Azure's invoiced amount is the money of record. Databricks usage rows attribute that amount to workspaces, jobs, identities and tags, and never add to the total (FR-17).
+- **FR-37** — Tags on Azure charges, including tags that serverless usage policies add to Azure billing records, are attribution evidence. A charge with no tag is unknown, not unassigned by default.
+
+### Subsystem: Databricks Connector
+
+These requirements rest on Databricks' own documentation, captured in the evidence project (see References). The pages are the AWS editions; the Azure editions are not yet compared (see Open Questions).
+
+- **FR-28** — The Databricks connector reads the billable usage system table, whose records attribute usage to resources, identities and products, and keeps the resource, identity, tag and product columns as attribution evidence.
+- **FR-29** — Where a usage line carries no cost, the connector estimates it from the list price in force over the usage period and labels it a list-price estimate, and it prefers the platform's precomputed cost table once its coverage is confirmed.
+- **FR-30** — The platform's usage data is subject to retention policies, so Weir keeps its own history from the first run.
+- **FR-31** — Weir reports, for each product, the share of usage that carries an attribution tag and lists the largest untagged usage.
+- **FR-32** — Tags from serverless usage policies reach only serverless usage that starts after a policy change, are not applied to classic compute, and are not inherited by pipelines triggered by jobs, so Weir treats a missing tag as unknown attribution and resolves classic compute by other evidence such as the compute owner.
+- **FR-33** — A user who holds several usage policies and selects none gets the first one alphabetically, so Weir treats a policy tag as evidence of attribution and not as proof of it.
+- **FR-38** — Weir reads the usage tables with one incremental query per run on an existing smallest-size warehouse, and records the cost of that read as a cost line of its own, so the tool's overhead is visible.
+- **FR-39** — Usage records reach the platform's tables after a delay, so recent days are provisional.
+- **FR-40** — Usage that ran before a tag was added stays untagged. Weir does not back-fill tags into history; a later mapping rule may attribute it.
+
+### Subsystem: Google Cloud Connector (release 2)
+
+- **FR-41** — The Google Cloud connector reads the FOCUS usage cost export in BigQuery, which is in Preview. It falls back to the detailed usage cost export, which carries resource-level cost, when the FOCUS export is absent.
+- **FR-42** — The operator enables the export for each billing account. Weir never enables it. A billing account with no export is reported as a gap, not as zero cost.
+- **FR-43** — An export holds data only from when it was enabled, unless the dataset is in a multi-region location, which exports from the start of the previous month. Weir cannot recover earlier history and states the earliest date it holds for each billing account.
+
 ### Subsystem: Attribution
 
 - **FR-13** — The operator maintains a catalog of users, clients and projects with stable IDs; names are labels, not keys. The catalog is configuration owned by the operator, not by this repository.
 - **FR-14** — Versioned rules bind observed resources, tags, accounts and identities to catalog entries. A rule change is previewed before it applies.
 - **FR-15** — Allocation resolves per charge and effective time. A resource that moves between projects contributes to each in turn. Explicit weighted splits are supported.
 - **FR-16** — The sum of allocated amounts plus the unassigned remainder equals the source total. Conflicting rules leave a charge unassigned with a reason.
-- **FR-17** — Duplicates are removed before allocation. Spend visible at more than one layer is counted once, with the layers recorded.
+- **FR-17** — Duplicates are removed before allocation. Spend visible at more than one layer is counted once, with the layers recorded. Where a cloud invoice and a platform's own usage report describe the same spend, the invoice is the money of record and the platform rows only attribute it (FR-36).
 - **FR-18** — A report states attribution coverage and lists the largest unattributed charges.
 
 ### Subsystem: Reporting and Alerting
@@ -146,7 +174,12 @@ See the vision. In short: no session or host capture, no server or dashboard in 
 | FR-17 | Same call in two layers | A cloud invoice line and a platform line for one serving call | One counted, both layers recorded |
 | FR-21 | Prepay running out | Amortized draw exceeds plan | Projected exhaustion date shown; billed cost still near zero |
 | FR-20 | Two runs after one spike | Daily series with one jump | One alert, not two |
+| FR-32 | Classic compute usage with no policy tag | A usage line with a cluster ID and no tags | Attribution unknown from tags; owner evidence offered; not assigned silently |
 | FR-9 | Latest day incomplete | Export dated yesterday | Marked provisional |
+| FR-34 | Export in an unknown FOCUS version | A fixture file with an unrecognized version | Rejected with the version named; nothing ingested |
+| FR-36 | Databricks spend seen on the invoice and in usage rows | A fixture invoice line and three usage rows for it | Invoice total counted once; the rows split it by workspace; totals conserved |
+| FR-38 | A day's usage read | A fixture warehouse run | One incremental query; a read-cost line recorded |
+| FR-42 | Billing account with no export | A fixture account list with no export dataset | Reported as a gap; cost not shown as zero |
 
 ## Technical Context
 
@@ -168,7 +201,7 @@ Current decisions, recorded without making them.
 
 ### Assumptions
 
-- FOCUS 1.2 or later is the right schema (see open question).
+- FOCUS 1.2 or later is the right schema, but Azure's export tops out at a preview of 1.2 and Google Cloud's FOCUS export is in Preview (see open question).
 - Providers publish at least daily.
 - No open tool already covers Databricks and AI-provider usage in FOCUS (one search, weak evidence).
 
@@ -188,6 +221,9 @@ Current decisions, recorded without making them.
 | Reading Databricks usage needs a warehouse and costs money | Medium | Medium | Prefer exports; one batched daily query |
 | Double counting across layers | High | High | FR-17 and a fixture for each known pair |
 | A dedicated Postgres instance bills by the hour and becomes the idle cost Weir exists to expose | Medium | Medium | FR-25; document scale-to-zero and shared-instance options; Weir reports its own database cost |
+| Azure cost query API throttles a multi-scope pass | High | Medium | FR-34 and FR-35: read exports first; the API only fills gaps, with backoff |
+| Google Cloud has no billing export, so release 2 has no data to read and history cannot be recovered | High | Medium | FR-42 and FR-43; the operator enables the export early so history starts accumulating |
+| Usage policy and tag gaps leave much Databricks spend untagged | High | Medium | FR-31, FR-32, FR-37 and FR-40; report coverage and treat missing tags as unknown |
 | Real data reaches the public repo | Medium | High | CLAUDE.md rules, synthetic fixtures, pre-commit review |
 
 ## Open Questions
@@ -197,11 +233,34 @@ Current decisions, recorded without making them.
 - [ ] Which FOCUS release to target (1.2 or 1.3)? — blocks FR-1, check the spec
 - [ ] How does Weir read erg: its SQLite ledger read-only, an export file, or an API? — blocks the erg connector
 - [ ] Can Anthropic and OpenAI reports attribute by key, project or user without extra mapping? — blocks FR-14 for those sources
-- [ ] Can Databricks billing be exported without a running warehouse? — blocks FR-11 for that connector
+- [x] Can Databricks billing be exported without a running warehouse? — decided 2026-12-11: no; read with one daily incremental query on an existing smallest warehouse and record its cost (FR-38). An export job inside the operator's Databricks is parked.
 - [ ] Where do the attribution catalog and rules live, and in what format? — blocks FR-13
 - [ ] Where do alerts go in the first version (email, Slack webhook, file)? — blocks FR-23
 - [ ] Is showback enough, or must a client invoice rest on Weir's numbers? — changes FR-24's bar
+- [ ] The Azure Databricks pages on tagging and serverless usage policies agree with the AWS pages for the points in FR-32, FR-33, FR-37 and FR-40. Does the Azure edition of the system-table cost page, including the precomputed cost table, also agree? — blocks FR-28 to FR-31 being final
+- [ ] The platform's precomputed cost table is in Beta: does it cover what Weir needs, and is it stable enough to depend on? — blocks FR-29
+- [ ] Two Databricks cost-control videos were supplied but their text is not captured. Supply transcripts if requirements should rest on them. — blocks nothing
 - [ ] Is anomaly alerting in scope for v1, or only reports? — sets P0 against P1
+- [ ] Release 1 sources: the operator chose Azure and Databricks on 2026-12-11. Does release 1 still include Anthropic, as the P0 list and the three-source success criterion assume? — blocks the release plan
+- [ ] Do the operator's Databricks workspaces share one metastore, so that one query per metastore covers all of them (FR-38)? — blocks the Databricks read design
+- [ ] How much of the Azure bill for classic compute (VMs, disks, network) can be tied to a Databricks workspace or job through Azure tags and managed resource groups? — blocks FR-36 for classic compute
+- [ ] Which Azure export scope should Weir read: one per billing account, or one per subscription? — blocks FR-10 for Azure
+- [ ] Which FOCUS version does each source produce, and what is the lowest common version Weir normalizes to? — blocks FR-1
+
+## References
+
+Captured into the evidence project at `evidence/` on 2026-12-10 (Databricks, AWS editions) and 2026-12-11 (Azure and Google Cloud pages). Page dates are as the pages state them.
+
+- Databricks, "Monitor costs using system tables", <https://docs.databricks.com/aws/en/admin/usage/system-tables> (page updated 2026-12-04).
+- Databricks, "Usage dashboards", <https://docs.databricks.com/aws/en/admin/account-settings/usage> (page updated 2026-10-26).
+- Databricks, "Attribute usage with serverless usage policies", <https://docs.databricks.com/aws/en/admin/usage/budget-policies> (page updated 2026-09-28; Public Preview).
+- Databricks, "Empower Your Workspace with Databricks Compute Policies" (product tour page), <https://www.databricks.com/resources/demos/tours/lakehouse-platform/create-cluster-policy-to-restrict-users>.
+- Microsoft, "FOCUS cost and usage details file schema", <https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-focus>.
+- Microsoft, "Tag compute and workloads for cost attribution" (Azure Databricks), <https://learn.microsoft.com/en-us/azure/databricks/getting-started/starter-journey/cost-monitoring/tag-compute-and-jobs>.
+- Microsoft, "Attribute usage with serverless usage policies" (Azure Databricks), <https://learn.microsoft.com/en-us/azure/databricks/admin/usage/budget-policies>.
+- Google, "Export Cloud Billing data to BigQuery", <https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery>.
+- Google, "Understand the Cloud Billing data tables in BigQuery", <https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables>.
+- Two Databricks videos on cost control and on system tables were supplied. Their text is not captured, so nothing here rests on them.
 
 ## Success Criteria
 

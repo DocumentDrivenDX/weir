@@ -1,0 +1,33 @@
+{
+  "anchor": [
+    {
+      "end": 348,
+      "index": 1,
+      "page_sha256": "58cef49eaf5136daeec29d688e038add14eacfba8e713920c1a86122480e2f91",
+      "start": 176,
+      "stream": "main"
+    }
+  ],
+  "created": {
+    "at": "2026-12-11T22:43:30Z",
+    "by": {
+      "kind": "model",
+      "name": "claude-sonnet-5-5"
+    }
+  },
+  "id": "psg-gvhjv07vegmb40shwken",
+  "kind": "passage",
+  "layout": [],
+  "locator": {
+    "anchor": "focus-cost-and-usage-details-file-schema",
+    "label": "section",
+    "value": "“FOCUS cost and usage details file schema”, para. 1"
+  },
+  "quote": {
+    "exact": "The FOCUS version of the cost and usage details file uses columns, values, and semantics as they're defined in the FinOps Open Cost and Usage Specification (FOCUS) project."
+  },
+  "schema": "stemma.record/0",
+  "source": "src-h81c8af67hnpvjew5a35",
+  "source_record_sha256": "0ab6f1709ee85e42b6d1350b98c26a50259ca42618e6d6584e0f9da6f1639c81",
+  "text": "txt-91766k3b65149gzqrrkx"
+}

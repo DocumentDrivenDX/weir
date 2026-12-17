@@ -1,0 +1,20 @@
+.stemma/
+build/
+*.[pP][dD][fF]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xX]
+*.[oO][dD][tT]
+*.[rR][tT][fF]
+*.[pP][aA][gG][eE][sS]
+*.[eE][pP][uU][bB]
+*.[mM][oO][bB][iI]
+*.[pP][pP][tT]
+*.[pP][pP][tT][xX]
+*.[kK][eE][yY]
+*.[xX][lL][sS]
+*.[xX][lL][sS][xX]
+*.[nN][uU][mM][bB][eE][rR][sS]
+*.[zZ][iI][pP]
+
+# Full converted text of third-party pages is not committed; restore it with the command in README.md
+sources/
