@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -71,6 +72,36 @@ def test_reads_sample() -> None:
 def test_rejects_bad_input(csv_text: str, expected: str) -> None:
     with pytest.raises(ValueError, match=expected):
         _read(csv_text)
+
+
+_HEADER = (
+    "ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
+    "BilledCost,EffectiveCost,BillingCurrency\n"
+)
+
+
+def _cost_row(billed: str, effective: str = "1.00") -> str:
+    return f"Microsoft,VMs,2025-07-01T00:00:00Z,2025-07-02T00:00:00Z,{billed},{effective},USD\n"
+
+
+@pytest.mark.parametrize(
+    "cost",
+    ["1E+200", "1E+20", "100000000000000000000", "-1E+20", "1E-41", "0." + "0" * 40 + "1"],
+)
+def test_refuses_costs_beyond_the_shared_bound(cost: str) -> None:
+    # The bound every reader shares: at most 20 whole digits and 40 places, so
+    # sums at precision 100 stay exact.
+    message = rf"^line 2: cost {re.escape(repr(cost))} is out of range$"
+    with pytest.raises(ValueError, match=message):
+        _read(_HEADER + _cost_row(cost))
+    with pytest.raises(ValueError, match=message):
+        _read(_HEADER + _cost_row("1.00", cost))
+
+
+@pytest.mark.parametrize("cost", ["99999999999999999999", "-1E+19", "1E-40", "0E-40"])
+def test_accepts_costs_at_the_edge_of_the_bound(cost: str) -> None:
+    [record] = _read(_HEADER + _cost_row(cost))
+    assert record.billed_cost == Decimal(cost)
 
 
 _NOTED = (

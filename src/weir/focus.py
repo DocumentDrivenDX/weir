@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from typing import TextIO, cast
 
 from weir.model import CostRecord
+from weir.providers.exports import decimal_amount
 
 REQUIRED_COLUMNS = (
     "ProviderName",
@@ -119,7 +120,7 @@ def _decimal(value: str) -> Decimal:
         raise ValueError(f"cost {value!r} is not a number") from exc
     if not parsed.is_finite():
         raise ValueError(f"cost {value!r} is not a finite number")
-    return parsed
+    return decimal_amount(parsed, f"cost {value!r}")
 
 
 def _tags(value: str | None) -> dict[str, str]:
