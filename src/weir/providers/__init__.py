@@ -20,7 +20,7 @@ class Provider(Protocol):
     source: str
 
     def fetch(self, start: datetime, end: datetime) -> Iterator[CostRecord]:
-        """Yield every charge whose period overlaps ``[start, end)``."""
+        """Yield every charge whose ``charge_period_start`` falls in ``[start, end)``."""
         ...
 
 

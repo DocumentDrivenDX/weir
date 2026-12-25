@@ -45,7 +45,7 @@ class CostTotal:
 def totals(records: Iterable[CostRecord]) -> list[CostTotal]:
     """Group records by provider, sub-account, day, currency and cost basis.
 
-    The input is read once, so a generator works. Sums use 60 digits of
+    The input is read once, so a generator works. Sums use 100 digits of
     precision so large amounts stay exact. Records sorted by day, then
     provider name, sub-account id with ``None`` first, then currency and basis.
     """
