@@ -1,11 +1,14 @@
 import csv
 import hashlib
 import json
+import subprocess
+import sys
 import tracemalloc
 from pathlib import Path
 
 import pytest
 
+from weir import __version__
 from weir.cli import main
 from weir.providers import registry
 from weir.providers.databricks import COLUMNS as DATABRICKS_COLUMNS
@@ -73,6 +76,25 @@ def test_providers_lists_every_registered_source(capsys: pytest.CaptureFixture[s
     out = capsys.readouterr().out
     for name in ("azure", "gcp", "databricks", "anthropic", "openai"):
         assert name in out
+
+
+def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"weir {__version__}\n"
+
+
+def test_python_dash_m_weir_runs_the_same_cli(capsys: pytest.CaptureFixture[str]) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "weir", "providers"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert main(["providers"]) == 0
+    assert result.stdout == capsys.readouterr().out
 
 
 def test_registry_keys_match_provider_names() -> None:
