@@ -81,7 +81,8 @@ runs on developer machines and in CI, not on a deployment host.
   unlike the GCP query (`tests/test_gcp.py`, which also checks that the README
   and slice 4 copies are equal).
 - T2. Concern "no connector imports another" has no import-boundary test.
-- T3. Not every slice 3 diagnostic string is asserted (spot checks match).
+- T3. Withdrawn: all 12 slice 3 diagnostics are asserted exactly, in
+  `tests/test_azure.py` and `tests/test_cli.py`.
 
 ### Stale or broken
 
@@ -124,7 +125,7 @@ Ranked. "Ready" means the slice can start now without an owner decision.
 | 4 | Test that the slice 7 Databricks query writes what the reader reads | T1 | new test; `make check` | S | Sonnet | none | `tests/test_databricks.py` | ready |
 | 5 | Import-boundary test; reword the modularity concern to name the shared helper modules | T2, S5 | new test; `make check` | S | Sonnet | none | `tests/test_boundaries.py` (new), `docs/helix/01-frame/concerns.md` | ready |
 | 6 | Test `--version` and `python -m weir`; document them in README | U5 | tests; `make check` | XS | Sonnet | none | `tests/test_cli.py`, `README.md` | ready |
-| 7 | Assert the remaining slice 3 diagnostic strings | T3 | tests; `make check` | S | Sonnet | none | `tests/test_azure.py` | ready |
+| 7 | Withdrawn: the slice 3 diagnostics are already asserted | T3 | n/a | n/a | n/a | n/a | n/a | not needed |
 | 8 | Reconcile the PRD with what is built: mark R1 to R11 with status, fold the CLI contract (U1 to U4) into FRs, fix the release text | S4, U1 to U4 | align re-run shows no DIVERGENT | M | Opus | Q1, Q2 | `docs/helix/01-frame/prd.md` | after Q1, Q2 |
 | 9 | Feature specs and user stories (HELIX `frame`) for release 1 | PRD open items | validate against templates | M | Opus | 8 | `docs/helix/01-frame/features/` (new) | after 8 |
 | 10 | FOCUS version accept and reject in `weir.focus` (FR-34) | I4 | FR-34 sketch as a test | S | Sonnet | Q3 | `src/weir/focus.py`, `tests/test_focus.py` | after Q3 |
@@ -135,8 +136,8 @@ Ranked. "Ready" means the slice can start now without an owner decision.
 | 15 | Google Cloud gap and earliest-date reporting (FR-42, FR-43) | I6 | FR-42 sketch | S | Sonnet | 8 | `src/weir/providers/gcp.py` | after 8 |
 
 Slice 2 is done in this change. Slices 1, 3, 4 and 5 are built in this
-round as draft pull requests, which with this one makes five. Slices 6 and
-7 are ready for the next round.
+round as draft pull requests, which with this one makes five. Slice 6 is
+built in the next round; slice 7 is withdrawn.
 
 ## Owner questions
 
