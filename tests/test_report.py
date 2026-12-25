@@ -122,7 +122,7 @@ def test_rejects_charge_period_start_without_time_zone() -> None:
 
 
 def test_sums_are_exact_not_rounded() -> None:
-    # Exact sum needs 60 digits: more than the default 28, within Weir's 60.
+    # Exact sum needs 60 digits: more than the default 28, within Weir's 100.
     big = Decimal("123456789012345678901234567890.123456789")
     small = Decimal("1E-30")
     result = totals(

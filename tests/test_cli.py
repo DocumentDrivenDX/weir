@@ -269,11 +269,11 @@ def test_report_csv_format_has_header_empty_account_and_no_totals(
     assert capsys.readouterr().out == EXPECTED_SAMPLE_CSV
 
 
-def test_report_prints_amounts_exactly_at_precision_60(
+def test_report_prints_amounts_exactly_at_precision_100(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     # The exact sum needs 51 digits: beyond the default decimal precision of
-    # 28, inside Weir's 60. A float or a rounded sum would lose the tail.
+    # 28, inside Weir's 100. A float or a rounded sum would lose the tail.
     write_export(
         tmp_path,
         "export.csv",
