@@ -14,7 +14,7 @@ kind: product
 Weir is a command-line tool that reads billing data from clouds (Azure, Google Cloud), a data platform (Databricks), AI APIs (Anthropic, OpenAI) and coding-agent ledgers (erg), normalizes it to FOCUS records, and attributes each charge to a user, client and project through operator-owned rules.
 It serves operators of small teams and consultancies. It exists because spend is discovered at invoice time, prepaid commitments hide growth, and attribution takes hand-written queries.
 It runs as a scheduled one-shot job on PostgreSQL with near-zero idle cost. Top measures: charges attributed within a day, 95% of cost with a known owner, reconciliation within 1% of provider totals.
-Release 1 covers the five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI) and the PostgreSQL store, with the rest of P0 below; the owner decided both on 2026-12-25.
+Release 1 covers the five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI) and the PostgreSQL store; the owner decided both on 2026-12-25. Whether attribution and the weekly report (P0 items 4 and 5) are also in release 1 is open question A1.
 This document is a first draft from the sources recorded in the research note. Every number is a hypothesis until the operator confirms it.
 
 ## Problem and Goals
@@ -80,7 +80,7 @@ See the vision. In short: no session or host capture, no server or dashboard in 
 4. Attribution rules with preview, versioning, an unattributed remainder and conservation of totals.
 5. A weekly spend report by client, project and source, with attribution coverage.
 6. Replay-safe, incremental ingest that tolerates rate limits and late data.
-7. The built report command contract (FR-44 to FR-51).
+7. The built report command contract (FR-44 to FR-51). Built; owner to confirm it as P0, since it includes `--budget`, which R7 below lists as P1.
 
 ### Should Have (P1)
 
@@ -177,7 +177,7 @@ These requirements state the command-line contract that is built and that README
 - **FR-48** — The exit code is 0 on success with no budget breached, 1 when the data could not be read, 2 for a bad argument and 3 when a budget is breached. Reading fails, among other causes, when no source folder is given, when two sources share one folder, and when one provider's charges appear in two sources' folders.
 - **FR-49** — Output is all or nothing. Every record from every source is read and checked before anything is printed, so a read failure prints one `weir:` line naming the cause on stderr, no figures, and exits 1.
 - **FR-50** — A reader can pass notes to the operator, such as that Databricks amounts are list prices, that a run folder holds files its manifest does not list, that days in the window have no saved Databricks run, or that Azure's bill may already hold Azure Databricks costs. After a successful read Weir prints each note on stderr as a `weir:` line and never on stdout, so CSV output stays clean; a note does not change the exit code.
-- **FR-51** — Sums keep 100 significant digits, so nothing rounds away. The Databricks and OpenAI readers refuse an amount with 20 or more whole digits or more than 40 decimal places; the Anthropic reader accepts an amount in cents with at most 20 whole and 20 decimal digits; the FOCUS readers (Azure, Google Cloud) refuse a cost that is not a finite number. A refused amount is a read failure (FR-49).
+- **FR-51** — Sums keep 100 significant digits, so nothing rounds away. Every reader refuses an amount with 20 or more whole digits or more than 40 decimal places; the Anthropic reader's own bound on amounts in cents falls within this. A refused amount is a read failure (FR-49). Not yet built for the FOCUS readers (Azure, Google Cloud), which today refuse only a cost that is not a finite number, so a cost such as `1E+200` is accepted and can round at 100 digits.
 
 ## Acceptance Test Sketches
 
@@ -203,7 +203,7 @@ These requirements state the command-line contract that is built and that README
 Current decisions, recorded without making them.
 
 - **Language/Runtime**: Python 3.11+, uv, strict pyright, ruff, pytest (scaffold).
-- **Data/Storage**: PostgreSQL, decided by the operator on 2026-12-10. Weir connects through a connection string taken from the environment at run time and owns its schema and migrations. Hosting is the operator's choice and Weir needs only the connection string; stock PostgreSQL 15 or later, with no extensions (settled 2026-12-25). See the idle-cost risk.
+- **Data/Storage**: PostgreSQL, decided by the operator on 2026-12-10. Weir connects through a connection string taken from the environment at run time and owns its schema and migrations. Weir is hosting-agnostic and needs only the connection string; where the database runs is the operator's deployment choice. ADR-001 (`docs/helix/02-design/adr/ADR-001-postgresql-store.md`, proposed) chooses stock PostgreSQL 15 or later with no extensions. See the idle-cost risk.
 - **APIs**: Azure Cost Management exports (FOCUS), Google Cloud Billing export to BigQuery, Databricks `system.billing.usage` and `system.billing.list_prices`, Anthropic Admin API cost and usage reports, OpenAI organization usage and cost APIs, erg ledger.
 - **Platform Targets**: macOS and Linux; run from cron, a CI schedule or a small cloud job.
 
@@ -245,19 +245,19 @@ Current decisions, recorded without making them.
 
 ## Open Questions
 
-- [x] Which Postgres hosting meets FR-25 (nothing billing while idle): scale-to-zero managed service, a shared instance the operator already runs, or local? — settled 2026-12-25: hosting is the operator's choice; Weir needs only a connection string from the environment (FR-25).
-- [x] Which Postgres versions and extensions may Weir require (for example partitioning, `pg_cron`)? — settled 2026-12-25: stock PostgreSQL 15 or later, with no extensions.
+- [x] Which Postgres hosting meets FR-25 (nothing billing while idle): scale-to-zero managed service, a shared instance the operator already runs, or local? — not Weir's to decide: Weir is hosting-agnostic, needs only a connection string from the environment and keeps no always-on process (ADR-001, `docs/helix/02-design/adr/ADR-001-postgresql-store.md`). Where the database runs is the operator's deployment choice.
+- [ ] Which Postgres versions and extensions may Weir require (for example partitioning, `pg_cron`)? — proposed in ADR-001 (`docs/helix/02-design/adr/ADR-001-postgresql-store.md`): stock PostgreSQL 15 or later, with no extensions. Settles when that ADR is accepted.
 - [ ] Which FOCUS release to target (1.2 or 1.3)? — blocks FR-1, check the spec
 - [ ] How does Weir read erg: its SQLite ledger read-only, an export file, or an API? — blocks the erg connector
 - [ ] Can Anthropic and OpenAI reports attribute by key, project or user without extra mapping? — blocks FR-14 for those sources
 - [x] Can Databricks billing be exported without a running warehouse? — decided 2026-12-11: no; read with one daily incremental query on an existing smallest warehouse and record its cost (FR-38). An export job inside the operator's Databricks is parked.
 - [ ] Where do the attribution catalog and rules live, and in what format? — blocks FR-13
-- [ ] Where do alerts go in the first version (email, Slack webhook, file)? — blocks FR-23
+- [ ] Where do alerts go in the first version that has alerting (email, Slack webhook, file)? — blocks FR-23; follows the open question on whether alerting is in release 1
 - [ ] Is showback enough, or must a client invoice rest on Weir's numbers? — changes FR-24's bar
 - [ ] The Azure Databricks pages on tagging and serverless usage policies agree with the AWS pages for the points in FR-32, FR-33, FR-37 and FR-40. Does the Azure edition of the system-table cost page, including the precomputed cost table, also agree? — blocks FR-28 to FR-31 being final
 - [ ] The platform's precomputed cost table is in Beta: does it cover what Weir needs, and is it stable enough to depend on? — blocks FR-29
 - [ ] Two Databricks cost-control videos were supplied but their text is not captured. Supply transcripts if requirements should rest on them. — blocks nothing
-- [x] Is anomaly alerting in scope for v1, or only reports? — settled 2026-12-25: alerting is P1 and not in release 1; release 1 reports only.
+- [ ] Is anomaly alerting in scope for release 1, or only reports? — this PRD places alerting in P1; recommendation: second priority, not release 1. Owner to confirm.
 - [x] Reconcile this PRD with what is built. The connectors on `main` read saved export files and query results offline, use only the standard library and keep no database; this PRD calls for a PostgreSQL store (FR-25) and Azure exports read from storage (FR-34). Which of FR-1 to FR-43 does the built code already meet, and is the store a release 1 requirement or a later one? — decided 2026-12-25 by the owner: the store is part of release 1. What is built is marked in "Built to date", and the built report contract is FR-44 to FR-51.
 - [x] Release 1 sources: the operator chose Azure and Databricks on 2026-12-11. Does release 1 still include Anthropic, as the P0 list and the three-source success criterion assume? — decided 2026-12-25 by the owner: release 1 covers all five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI).
 - [ ] Do the operator's Databricks workspaces share one metastore, so that one query per metastore covers all of them (FR-38)? — blocks the Databricks read design
