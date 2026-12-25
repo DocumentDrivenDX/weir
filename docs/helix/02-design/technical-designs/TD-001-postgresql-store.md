@@ -299,6 +299,15 @@ For each source given, in a fixed order:
    provider is claimed for this source's connector. Another scope of the same
    connector may hold the same provider; each scope keeps its own revision
    series, so two Azure billing scopes that both report `Microsoft` both load.
+   Two scopes must never hold the same charges, though. A staged charge day
+   whose (provider, sub-account) key already has lines in the current
+   revision of another scope of the same connector refuses this source, as
+   the Azure reader refuses overlapping files today (slice 3). A missing
+   sub-account is a key value of its own. The message follows slice 3:
+   `sync: overlapping charge days in scopes '<a>' and '<b>' for <provider> /
+   <sub-account> on <day>`. This catches an Azure billing-account export
+   loaded beside a subscription export under it, and one folder loaded under
+   two scope names. A scope reloading its own days is not an overlap.
 5. For each charge day in the window, compare the staged content hash with
    `current_revision`. Then record `ingest_day`:
    - **first**: no current revision exists. Insert revision 1 and its lines.
@@ -335,7 +344,9 @@ R5 adds this behaviour to the PRD as a new requirement.
    - "Databricks amounts are list prices" when list-basis Databricks lines are
      present;
    - the Azure Databricks double-count note when both kinds are present;
-   - one line per source with days in the window that have no revision (gaps).
+   - one line per source with days in the window that have no revision (gaps);
+   - one line per source whose latest load in the window was refused, saying
+     its figures are from earlier revisions and may be stale.
 4. R7: lines with provenance `unknown` are left out of the totals, and each
    currency's count of them is printed. R8: the table and the CSV gain a
    `provisional` column. A row is provisional when any revision behind it has
@@ -419,7 +430,7 @@ Each slice is one small draft pull request on `main`, in this order.
 | Slice | Delivers | Acceptance tests (named after the PRD sketches) |
 |---|---|---|
 | R4 foundation | `psycopg` dependency, `weir.store` connect and migrate, `0001_foundation`, `weir db migrate`, CI Postgres service, `conftest.py` skip and fail rule, boundary rule | `test_migrate_empty_database`, `test_migrate_twice_is_a_no_op`, `test_refuses_edited_migration`, `test_refuses_newer_schema`, `test_store_tests_fail_in_ci_without_database` |
-| R5 ingest | `weir sync`, staging, revisions, provider ownership, run summary; `report` still reads folders; needs R17 | `test_fr10_two_scopes_of_one_connector_both_load`, `test_fr7_same_export_ingested_twice` (a 3-line fixture: totals equal a single pass, no second revision), `test_fr7_restatement_is_a_recorded_revision`, `test_fr12_run_reports_periods_rows_and_gaps`, `test_refused_source_keeps_nothing`, replay and order property tests |
+| R5 ingest | `weir sync`, staging, revisions, provider ownership, run summary; `report` still reads folders; needs R17 | `test_fr10_two_scopes_of_one_connector_both_load`, `test_fr10_overlapping_scopes_are_refused`, `test_fr7_same_export_ingested_twice` (a 3-line fixture: totals equal a single pass, no second revision), `test_fr7_restatement_is_a_recorded_revision`, `test_fr12_run_reports_periods_rows_and_gaps`, `test_refused_source_keeps_nothing`, replay and order property tests |
 | R6 report from the store | `weir report` reads the store; reads only the store if A2 takes the recommended option, or keeps folders as a second mode otherwise; notes derived from data | `test_fr7_report_unchanged_after_reingest`, a conservation property test (store totals equal folder totals for every fixture already in `tests/data`) |
 | R7 basis and provenance | `CostRecord.provenance`, four bases, `0002_provenance`, unknown left out of totals and counted | `test_fr3_line_with_no_price` (shown unknown, excluded from totals, counted), `test_fr2_bases_never_summed_together` |
 | R8 provisional periods | `0003_provisional`, a per-connector revision window applied at ingest, `provisional` column in the report | `test_fr9_latest_day_incomplete` (a day still inside the window is marked provisional) |
