@@ -16,7 +16,7 @@ pull requests and branches) at `main` 65a2223.
 ## Summary
 
 1. Code meets every built slice spec (1, 3, 4, 6, 7) and the plan. `make check`
-   passes locally (326 tests) and CI on `main` is green.
+   passes locally (326 tests at 65a2223) and CI on `main` is green.
 2. The PRD runs far ahead of the code. Attribution, provenance, the
    PostgreSQL store, alerting, reconciliation and FOCUS version checks are
    specified but not built. The PRD itself asks for this to be reconciled
@@ -32,13 +32,11 @@ pull requests and branches) at `main` 65a2223.
    query agrees with its reader (the GCP query is checked). CI action pins and
    the lock are one release behind.
 
-Nothing is in flight: no open pull requests, and every remote branch is
-already merged.
+At 65a2223 nothing was in flight: no open pull requests, and every remote
+branch already merged.
 
-The stack decisions handed to this work (UMF on one shared Rust core, Python
-batten backend, no Node on hosts) do not touch Weir. Weir is a stdlib-only
-Python CLI with no UMF or batten dependency. Its dev-only `pyright[nodejs]`
-runs on developer machines and in CI, not on a deployment host.
+Weir is a stdlib-only Python CLI; its dev-only `pyright[nodejs]` runs in
+development and CI only.
 
 ## Findings
 
@@ -88,7 +86,7 @@ runs on developer machines and in CI, not on a deployment host.
 
 - S1. `src/weir/report.py:48` says sums use 60 digits; the code uses 100
   (`report.py:17`, `cli.py:63`). `tests/test_cli.py:272` repeats the 60 in its
-  name and comment.
+  name and comment, and `tests/test_report.py:125` in a comment.
 - S2. `src/weir/providers/__init__.py:23` says `fetch` yields charges whose
   period overlaps `[start, end)`. Every reader yields charges whose start falls
   in the window, as slice 1 specifies.
@@ -119,7 +117,7 @@ Ranked. "Ready" means the slice can start now without an owner decision.
 
 | # | Slice | Closes | Proof | Size | Model | Depends on | Files | Ready |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Correct stale docstrings: precision 100, fetch selects by charge start | S1, S2 | `make check`; docstrings and test name match code | XS | Sonnet | none | `src/weir/report.py`, `src/weir/providers/__init__.py`, `tests/test_cli.py` | ready |
+| 1 | Correct stale docstrings: precision 100, fetch selects by charge start | S1, S2 | `make check`; docstrings and test name match code | XS | Sonnet | none | `src/weir/report.py`, `src/weir/providers/__init__.py`, `tests/test_cli.py`, `tests/test_report.py` | ready |
 | 2 | Mark the plan's AGENTS.md housekeeping item done | S3 | diff | XS | Sonnet | none | `docs/helix/02-design/plan.md` | done in this change |
 | 3 | Refresh pins: GitHub Actions majors and `uv lock --upgrade` | S6 | CI green on the PR | XS | Sonnet | none | `.github/workflows/checks.yml`, `uv.lock` | ready |
 | 4 | Test that the slice 7 Databricks query writes what the reader reads | T1 | new test; `make check` | S | Sonnet | none | `tests/test_databricks.py` | ready |
@@ -150,7 +148,10 @@ built in the next round; slice 7 is withdrawn.
   Recommendation: release 1 covers all five built readers, since they exist
   and are tested, and the release text says so.
 - Q3. Which FOCUS version(s) should Weir accept: 1.0 only, as built, or 1.0
-  and 1.2? Recommendation: accept 1.0 and 1.2 by named version and reject
+  and 1.2? This reopens a settled decision: `plan.md` "Owner decisions" item 2
+  records "Settled: 1.0 column names required". FR-34 asks for named versions
+  and rejection of unknown ones, which that decision does not give.
+  Recommendation: accept 1.0 and 1.2 by named version and reject
   others (FR-34). Choose 1.2 or 1.3 as the normalization target after
   checking the spec.
 - Q4. Where should the database run: a scale-to-zero managed service, a shared
