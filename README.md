@@ -22,8 +22,9 @@ readers are implemented.
 | `anthropic` | Saved responses of the analytics [cost report](#anthropic-and-openai-cost-reports), and of the legacy one for older dates. Refuses missing pages, unfinished days and two reports covering one day. |
 | `openai` | Saved responses of the organization [Costs API](#anthropic-and-openai-cost-reports), with the same checks. |
 
-`weir providers` prints this list. Each reader takes a local folder:
-`WEIR_AZURE_FOCUS_DIR`, `WEIR_GCP_FOCUS_DIR`, `WEIR_ANTHROPIC_COST_DIR` and
+`weir providers` prints this list, `weir --version` prints the installed
+version, and `python -m weir` runs the same command line as `weir`. Each
+reader takes a local folder: `WEIR_AZURE_FOCUS_DIR`, `WEIR_GCP_FOCUS_DIR`, `WEIR_ANTHROPIC_COST_DIR` and
 `WEIR_OPENAI_COST_DIR`, and `WEIR_DATABRICKS_USAGE_DIR`. Weir makes no network
 call and takes no key.
 

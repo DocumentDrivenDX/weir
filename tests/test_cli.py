@@ -1,7 +1,10 @@
 import csv
 import hashlib
 import json
+import subprocess
+import sys
 import tracemalloc
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -73,6 +76,54 @@ def test_providers_lists_every_registered_source(capsys: pytest.CaptureFixture[s
     out = capsys.readouterr().out
     for name in ("azure", "gcp", "databricks", "anthropic", "openai"):
         assert name in out
+
+
+def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"weir {metadata.version('novirhiza-weir')}\n"
+
+
+def in_process(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str, str]:
+    """Exit code, stdout and stderr of ``main(argv)``, as a process would show them."""
+    try:
+        code = main(argv)
+    except SystemExit as exit_info:
+        code = exit_info.code if isinstance(exit_info.code, int) else 1
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+SAMPLE_REPORT = (
+    "report",
+    "--from",
+    "2025-07-01",
+    "--to",
+    "2025-08-01",
+    "--azure-dir",
+    str(SAMPLE_DIR),
+)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["providers"],
+        [*SAMPLE_REPORT],
+        # Over budget: exit 3.
+        [*SAMPLE_REPORT, "--budget", "USD=15"],
+        # Unknown command: exit 2 and a usage message.
+        ["no-such-command"],
+    ],
+)
+def test_python_dash_m_weir_runs_the_same_cli(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "weir", *argv], capture_output=True, text=True, check=False
+    )
+    assert (result.returncode, result.stdout, result.stderr) == in_process(argv, capsys)
 
 
 def test_registry_keys_match_provider_names() -> None:
