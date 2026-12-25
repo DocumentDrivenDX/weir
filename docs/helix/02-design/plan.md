@@ -62,9 +62,8 @@ documentation as remembered; verify before use.)**
 
 ## Housekeeping found
 
-- `AGENTS.md` duplicates `CLAUDE.md` word for word, including the title
-  "Claude Code Instructions". Keep one as the source and have the other point
-  to it. Not changed here.
+- Done: `AGENTS.md` is a symbolic link to `CLAUDE.md`, so the instructions
+  have one source.
 
 ## Owner decisions
 

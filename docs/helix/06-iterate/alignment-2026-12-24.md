@@ -26,8 +26,8 @@ pull requests and branches) at `main` 65a2223.
    channel are specified only in README.
 4. A few documents are stale: precision 60 against 100, the fetch Protocol
    docstring says "overlaps" where every reader uses start-containment,
-   AGENTS.md duplicates CLAUDE.md, and one concern's wording does not match
-   the shared reader modules.
+   the plan still lists the AGENTS.md duplicate as open (it is a symbolic
+   link), and one concern's wording does not match the shared reader modules.
 5. Untested specified behaviour: nothing checks that the slice 7 Databricks
    query agrees with its reader (the GCP query is checked). CI action pins and
    the lock are one release behind.
@@ -91,8 +91,10 @@ runs on developer machines and in CI, not on a deployment host.
 - S2. `src/weir/providers/__init__.py:23` says `fetch` yields charges whose
   period overlaps `[start, end)`. Every reader yields charges whose start falls
   in the window, as slice 1 specifies.
-- S3. `AGENTS.md` duplicates `CLAUDE.md` word for word. The plan's
-  "Housekeeping found" records this but it was not fixed.
+- S3. The plan's "Housekeeping found" says `AGENTS.md` duplicates
+  `CLAUDE.md` and is not fixed. `AGENTS.md` is a symbolic link to
+  `CLAUDE.md`, so there is one source; only the note is stale. Corrected in
+  this change.
 - S4. The PRD summary puts Google Cloud in release 2, yet the Google Cloud and
   OpenAI readers are built. The "Built to date" table carries no status. Both
   wait on Q1 and Q2.
@@ -117,7 +119,7 @@ Ranked. "Ready" means the slice can start now without an owner decision.
 | # | Slice | Closes | Proof | Size | Model | Depends on | Files | Ready |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Correct stale docstrings: precision 100, fetch selects by charge start | S1, S2 | `make check`; docstrings and test name match code | XS | Sonnet | none | `src/weir/report.py`, `src/weir/providers/__init__.py`, `tests/test_cli.py` | ready |
-| 2 | One agent-instructions file: AGENTS.md holds the text, CLAUDE.md imports it; mark the plan's housekeeping item done | S3 | diff; `make check` | XS | Sonnet | none | `AGENTS.md`, `CLAUDE.md`, `docs/helix/02-design/plan.md` | ready |
+| 2 | Mark the plan's AGENTS.md housekeeping item done | S3 | diff | XS | Sonnet | none | `docs/helix/02-design/plan.md` | done in this change |
 | 3 | Refresh pins: GitHub Actions majors and `uv lock --upgrade` | S6 | CI green on the PR | XS | Sonnet | none | `.github/workflows/checks.yml`, `uv.lock` | ready |
 | 4 | Test that the slice 7 Databricks query writes what the reader reads | T1 | new test; `make check` | S | Sonnet | none | `tests/test_databricks.py` | ready |
 | 5 | Import-boundary test; reword the modularity concern to name the shared helper modules | T2, S5 | new test; `make check` | S | Sonnet | none | `tests/test_boundaries.py` (new), `docs/helix/01-frame/concerns.md` | ready |
@@ -132,9 +134,9 @@ Ranked. "Ready" means the slice can start now without an owner decision.
 | 14 | Databricks per-resource usage with tags and identity (FR-28, FR-31 to FR-33) | I5 | FR-32 sketch | M | Opus | 8 | `src/weir/providers/databricks.py`, slice 7 | after 8 |
 | 15 | Google Cloud gap and earliest-date reporting (FR-42, FR-43) | I6 | FR-42 sketch | S | Sonnet | 8 | `src/weir/providers/gcp.py` | after 8 |
 
-Slices 1 to 4 are built in this round as draft pull requests. The work-queue
-pull request holding this file makes five. Slices 5 to 7 are ready for the
-next round.
+Slice 2 is done in this change. Slices 1, 3, 4 and 5 are built in this
+round as draft pull requests, which with this one makes five. Slices 6 and
+7 are ready for the next round.
 
 ## Owner questions
 
