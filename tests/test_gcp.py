@@ -320,7 +320,7 @@ def test_a_reused_folder_is_refused_and_an_empty_extra_manifest_is_not(tmp_path:
     [
         (_row() + ",extra", "a row does not have as many fields as the header"),
         (_row().removesuffix(","), "a row does not have as many fields as the header"),
-        (_row(cost=""), "line 2: cost '' is not a number"),
+        (_row(cost=""), "line 2: BilledCost is not a number"),
         (_row().replace("Google Cloud", ""), "ProviderName is empty"),
         (
             _row().replace(".000000Z", ""),
