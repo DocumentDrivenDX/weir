@@ -62,7 +62,7 @@ documentation as remembered; verify before use.)**
 
 ## Store (release 1)
 
-Design: [ADR-001 PostgreSQL store](adr-001-postgresql-store.md) and the [store technical design](technical-design-store.md).
+Design: [ADR-001 PostgreSQL store](adr/ADR-001-postgresql-store.md) and [TD-001 store technical design](technical-designs/TD-001-postgresql-store.md).
 
 ## Housekeeping found
 

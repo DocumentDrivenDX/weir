@@ -3,7 +3,7 @@ ddx:
   id: ADR-001
   authoring:
     home: repo
-  links: [prd, concerns, alignment-2026-12-24, technical-design-store]
+  links: [prd, concerns, alignment-2026-12-24, AR-2026-12-25-release-1, TD-001]
 kind: adr
 ---
 
@@ -27,7 +27,7 @@ platform's usage data expires. FR-25 forbids a store that bills while idle for
 Weir alone, and FR-26 and FR-27 forbid committing connection details. This
 record fixes the store, the driver, schema ownership, migrations and how Weir
 connects. The schema itself is in the
-[store technical design](technical-design-store.md).
+[store technical design](../technical-designs/TD-001-postgresql-store.md).
 
 ## Decision
 
@@ -36,8 +36,8 @@ We will keep Weir's cost history in PostgreSQL, as follows.
 1. **Engine.** Stock PostgreSQL 15 or later, with no extensions. Weir uses
    plain tables, views, `jsonb`, `NUMERIC` and built-in functions such as
    `sha256()`. It does not use partitioning, `pg_cron` or anything else that
-   a managed service might not offer. This is the recommendation in
-   alignment Q5, which the owner has not yet answered.
+   a managed service might not offer. This is the technical choice for
+   alignment Q5; it settles when this ADR is accepted.
 2. **Connection.** Weir reads one connection string, `WEIR_DATABASE_URL`
    (a libpq URI or key/value string), from the environment each time a
    command runs. It never comes from a file in this repository or from a
@@ -52,15 +52,15 @@ We will keep Weir's cost history in PostgreSQL, as follows.
 5. **Migrations.** Migrations are plain SQL files, numbered and forward-only.
    They ship in the package at `src/weir/store/migrations/NNNN_name.sql`, and
    one command, `weir db migrate`, applies them. Weir never migrates on its
-   own initiative: `weir ingest` and `weir report` refuse to run against a
+   own initiative: `weir sync` and `weir report` refuse to run against a
    schema that is older or newer than the code and tell the operator to run
    `weir db migrate`.
 6. **Hosting.** Where the database runs is the operator's choice: an instance
    the operator already runs, or a managed service that scales to zero.
    Weir opens one connection per command and closes it when the command
    exits. It keeps no pool and runs no process between runs, so it never
-   needs an always-on instance of its own (FR-25). Where to host is alignment
-   Q4, which is still open. That question does not change this record.
+   needs an always-on instance of its own (FR-25). Where the database runs is
+   therefore not Weir's to decide (alignment Q4).
 
 ### Driver choice
 
@@ -114,8 +114,9 @@ from the environment, deployment details stay in the operator's infrastructure
 repository (FR-26). A shared instance or a scale-to-zero service both meet
 FR-25.
 
-**Trade-offs**: Weir stops being standard-library only. `weir report` needs a
-database (see owner question A2 in the technical design). CI gains
+**Trade-offs**: Weir stops being standard-library only. `weir sync` needs a
+database; whether `weir report` needs one too depends on owner question A2,
+which is open (TD-001, Report Flow). CI gains
 a Postgres service container, and a contributor who wants to run the store
 tests locally needs a local Postgres. Forward-only migrations mean a bad
 migration is fixed by another migration or by restoring a backup, never by
@@ -132,7 +133,7 @@ long-running Weir process or connection pool.
 ## Assumptions
 
 - PostgreSQL 15 with no extensions is enough. A required feature that needs a
-  newer version or an extension would invalidate this; Q5 is still open.
+  newer version or an extension would invalidate this.
 - psycopg 3's type hints pass pyright in strict mode without wide
   suppressions. R4 checks this. If they do not, fall back to a thin typed
   wrapper or to pg8000.

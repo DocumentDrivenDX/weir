@@ -1,9 +1,9 @@
 ---
 ddx:
-  id: technical-design-store
+  id: TD-001
   authoring:
     home: repo
-  links: [ADR-001, prd, concerns, alignment-2026-12-24]
+  links: [ADR-001, prd, concerns, alignment-2026-12-24, AR-2026-12-25-release-1]
 kind: technical-design
 ---
 
@@ -16,13 +16,13 @@ Status: Proposed. **(assumption)** marks what is inferred, not yet confirmed.
 This design covers alignment slice R3 (finding I8). It rests on two owner
 decisions of 2026-12-25: the store is part of release 1, and release 1
 covers all five built readers (Azure, Google Cloud, Databricks, Anthropic,
-OpenAI). [ADR-001](adr-001-postgresql-store.md) fixes the engine, driver,
+OpenAI). [ADR-001](../adr/ADR-001-postgresql-store.md) fixes the engine, driver,
 connection and migrations. This document fixes the schema, ingest, reporting,
 tests and rollout.
 
 Governing requirements are FR-2, FR-3, FR-7, FR-9, FR-10, FR-12, FR-25 to
 FR-27 and FR-30. There are no user stories or solution design yet, because
-HELIX `frame` (alignment slices 8 and 9) has not run. When those exist, they
+HELIX `frame` (release 1 queue slices R2 and R9) has not run. When those exist, they
 link to this design rather than the reverse.
 
 Release 1 needs this design and nothing more. The following are **out of
@@ -32,14 +32,21 @@ scope**:
   are slice R10.
 - Incremental fetch with backoff (FR-8), reconciliation (FR-24), currency
   conversion (FR-4), identity evidence (FR-5).
-- Reporting Weir's own database cost.
+- Reporting Weir's own costs, its database and its provider-side reads
+  (the FR-25 risk, FR-11, FR-38): slice R16, after R5.
 
 ## Technical Approach
 
-**Strategy**: The readers stay as they are. A new `weir ingest` command runs
+**Strategy**: The readers stay as they are. A new `weir sync` command runs
 them and writes what they yield into PostgreSQL as immutable revisions. Each
-revision covers one source and one charge day. `weir report` then totals the
-current revisions.
+revision covers one source and one charge day. `weir report` can then total the
+current revisions; whether it reads only the store is owner question A2.
+
+The command is `weir sync`, the name the vision uses. The vision's `weir sync`
+also applies attribution and writes a report. In release 1 it reads the
+sources, writes the store and prints a run summary; attribution joins it with
+R11 if the owner puts attribution in release 1 (A1), and the report stays
+`weir report`.
 
 **Key decisions**:
 
@@ -98,11 +105,13 @@ slower than `GROUP BY` in SQL, but it keeps a single aggregation path.
   and `_fetch_all`.
 - **Changes**:
   - `weir db migrate` is added.
-  - `weir ingest --from --to` is added. It takes the folder flags and
+  - `weir sync --from --to` is added. It takes the folder flags and
     environment variables that `report` uses today, plus `--scope` (default
     `default`) **(assumption)**.
-  - `weir report` reads the store and loses its folder flags (R6).
-  - The folder checks move to `ingest` unchanged: the same folder given for
+  - `weir report` reads the store (R6). With the recommended answer to owner
+    question A2 it loses its folder flags; with the other answer it keeps
+    them as a second mode (see Report Flow).
+  - The folder checks move to `sync` unchanged: the same folder given for
     two sources, and one provider found in two folders.
 - **Files**: `src/weir/cli.py`, `README.md`. The exact command surface is
   written into README with each slice. There is no contract document yet
@@ -119,8 +128,11 @@ amounts are `estimated`. The readers' refusals do not change.
 
 Release 1 needs the following schema, all in schema `weir`. Comments mark the
 migration that adds each part. `NUMERIC` has no precision or scale limit, so
-the database stores exactly what the reader parsed; the readers already bound
-amounts to 20 whole digits and 40 places. There is no `float` anywhere.
+the database stores exactly what the reader parsed; the Databricks, Anthropic and
+OpenAI readers bound amounts to fewer than 20 whole digits and at most 40
+places. The FOCUS readers (Azure, Google Cloud) check only that a cost is
+finite today, so a cost such as `1E+200` is accepted; slice R17 adds the same
+bound to them before R5 loads anything. There is no `float` anywhere.
 
 ```sql
 -- 0001_foundation (R4)
@@ -142,10 +154,11 @@ CREATE TABLE weir.source (
     UNIQUE (connector, scope)
 );
 
--- One provider's charges come from one source only, as `_fetch_all` enforces today.
+-- One provider's charges come from one connector only, as `_fetch_all` enforces
+-- today for folders. Several scopes of that connector may each hold them (FR-10).
 CREATE TABLE weir.provider_owner (
     provider_name text PRIMARY KEY,
-    source_id     bigint NOT NULL REFERENCES weir.source
+    connector     text NOT NULL
 );
 
 CREATE TABLE weir.ingest_run (
@@ -269,7 +282,7 @@ Notes:
   lines before comparing. A re-read after an upgrade is then "unchanged"
   whenever the backfill matches what the reader now emits.
 
-## Ingest Flow (`weir ingest`)
+## Ingest Flow (`weir sync`)
 
 For each source given, in a fixed order:
 
@@ -281,9 +294,11 @@ For each source given, in a fixed order:
    catches today), roll back. In a new transaction, record `ingest_read` with
    outcome `refused`, the message, and the number of rows read before the
    refusal. Nothing from that source is kept.
-4. Check provider ownership. A staged provider owned by another source refuses
-   this source with the message `_fetch_all` gives today. An unowned provider
-   is claimed.
+4. Check provider ownership. A staged provider owned by another connector
+   refuses this source with the message `_fetch_all` gives today. An unowned
+   provider is claimed for this source's connector. Another scope of the same
+   connector may hold the same provider; each scope keeps its own revision
+   series, so two Azure billing scopes that both report `Microsoft` both load.
 5. For each charge day in the window, compare the staged content hash with
    `current_revision`. Then record `ingest_day`:
    - **first**: no current revision exists. Insert revision 1 and its lines.
@@ -305,6 +320,10 @@ When every source is done, set `finished_at` and print a run summary
 The command exits 0 when every source was ingested, 1 when any source was
 refused, and 2 on usage errors, as `argparse` already does.
 
+This differs on purpose from `weir report`'s all-or-nothing output (FR-49):
+a refused source keeps nothing, while the other sources in the run commit.
+R5 adds this behaviour to the PRD as a new requirement.
+
 ## Report Flow (`weir report`, R6)
 
 1. Connect, and check that the schema is at the code's migration version.
@@ -323,7 +342,7 @@ refused, and 2 on usage errors, as `argparse` already does.
    `provisional_until` later than now.
 
 **Owner question A2 is open.** This design follows the recommendation that
-`weir report` reads only the store and folders go through `weir ingest`, so
+`weir report` reads only the store and folders go through `weir sync`, so
 there is one code path. If the owner chooses instead to let `weir report` keep
 reading folders directly, R6 keeps today's folder path as a second mode. In
 that mode, it cannot show revisions, provisional marks or gaps, so FR-7,
@@ -381,9 +400,11 @@ install. Nothing in the schema or ingest changes.
 ## Migration and Rollback
 
 - **Backward compatibility**: R4 and R5 add commands but change nothing.
-  R6 is the breaking step for `weir report` users, who must ingest first.
+  With the recommended answer to A2, R6 is the breaking step for
+  `weir report` users, who must run `weir sync` first. With the other answer,
+  nothing breaks.
   README and the release notes say so.
-- **Data migration**: none from files. The first `weir ingest` over the
+- **Data migration**: none from files. The first `weir sync` over the
   operator's existing folders loads their history.
 - **Rollback**: migrations run in transactions (PostgreSQL DDL is
   transactional), so a failed migration leaves the schema as it was.
@@ -398,8 +419,8 @@ Each slice is one small draft pull request on `main`, in this order.
 | Slice | Delivers | Acceptance tests (named after the PRD sketches) |
 |---|---|---|
 | R4 foundation | `psycopg` dependency, `weir.store` connect and migrate, `0001_foundation`, `weir db migrate`, CI Postgres service, `conftest.py` skip and fail rule, boundary rule | `test_migrate_empty_database`, `test_migrate_twice_is_a_no_op`, `test_refuses_edited_migration`, `test_refuses_newer_schema`, `test_store_tests_fail_in_ci_without_database` |
-| R5 ingest | `weir ingest`, staging, revisions, provider ownership, run summary; `report` still reads folders | `test_fr7_same_export_ingested_twice` (a 3-line fixture: totals equal a single pass, no second revision), `test_fr7_restatement_is_a_recorded_revision`, `test_fr12_run_reports_periods_rows_and_gaps`, `test_refused_source_keeps_nothing`, replay and order property tests |
-| R6 report from the store | `weir report` reads only the store (A2 recommended option); notes derived from data | `test_fr7_report_unchanged_after_reingest`, a conservation property test (store totals equal folder totals for every fixture already in `tests/data`) |
+| R5 ingest | `weir sync`, staging, revisions, provider ownership, run summary; `report` still reads folders; needs R17 | `test_fr10_two_scopes_of_one_connector_both_load`, `test_fr7_same_export_ingested_twice` (a 3-line fixture: totals equal a single pass, no second revision), `test_fr7_restatement_is_a_recorded_revision`, `test_fr12_run_reports_periods_rows_and_gaps`, `test_refused_source_keeps_nothing`, replay and order property tests |
+| R6 report from the store | `weir report` reads the store; reads only the store if A2 takes the recommended option, or keeps folders as a second mode otherwise; notes derived from data | `test_fr7_report_unchanged_after_reingest`, a conservation property test (store totals equal folder totals for every fixture already in `tests/data`) |
 | R7 basis and provenance | `CostRecord.provenance`, four bases, `0002_provenance`, unknown left out of totals and counted | `test_fr3_line_with_no_price` (shown unknown, excluded from totals, counted), `test_fr2_bases_never_summed_together` |
 | R8 provisional periods | `0003_provisional`, a per-connector revision window applied at ingest, `provisional` column in the report | `test_fr9_latest_day_incomplete` (a day still inside the window is marked provisional) |
 
