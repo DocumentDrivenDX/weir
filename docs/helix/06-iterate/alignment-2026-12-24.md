@@ -137,13 +137,55 @@ Slice 2 is done in this change. Slices 1, 3, 4 and 5 are built in this
 round as draft pull requests, which with this one makes five. Slice 6 is
 built in the next round; slice 7 is withdrawn.
 
+## Release 1 queue (2026-12-25)
+
+The owner answered Q1 and Q2 on 2026-12-25: the PostgreSQL store is part of
+release 1, and release 1 covers all five built readers. Slices 1 to 6 are
+merged and slice 7 is withdrawn. The store has no contract or design yet, so
+its design comes first. Ranked; "ready" means it can start now.
+
+| # | Slice | Closes | Proof | Size | Model | Depends on | Files | Ready |
+|---|---|---|---|---|---|---|---|---|
+| R1 | Record the answers and this queue | Q1, Q2 | review | XS | Opus | none | this file | building |
+| R2 | Reconcile the PRD: release 1 is five readers plus the store, R1 to R11 marked, CLI contract (U1 to U4) as FRs, settled questions closed (was 8) | S4, U1 to U4 | align re-run | M | Opus | none | `docs/helix/01-frame/prd.md` | building |
+| R3 | Store design: ADR for persistence, technical design for schema, migrations, ingest, replay safety and tests (was 12) | I8 | design review | M | Opus | none | `docs/helix/02-design/` (new ADR and design) | building |
+| R4 | Store foundation: driver dependency, connection string from the environment, migrations, `weir db migrate`, Postgres service in CI | I8 | tests on a real Postgres in CI | M | Opus | R3 merged | `pyproject.toml`, `uv.lock`, new `src/weir/store/`, `.github/workflows/checks.yml` (also touched by another session's open PR) | after R3 |
+| R5 | `weir ingest`: load reader records into the store, replay-safe by recorded revision, one run record per source (FR-7, FR-12) | I2, I3 | FR-7 sketch as a test | M | Opus | R4 | `src/weir/store/`, `src/weir/cli.py` | after R4 |
+| R6 | `weir report` from the store | I8 | report tests on the store | S | Sonnet | R5, A2 | `src/weir/cli.py`, `src/weir/report.py` | after R5, A2 |
+| R7 | Basis and provenance on every amount (FR-2, FR-3) (was 11) | I1, U2 | FR-3 sketch as a test | M | Opus | R3 | `src/weir/model.py`, readers, `report.py` | after R3 |
+| R8 | Provisional periods marked, not only refused (FR-9, FR-39) | I2 | FR-9 sketch as a test | S | Sonnet | R5 | readers, store | after R5 |
+| R9 | Feature specs and user stories for release 1 (was 9) | PRD open items | validate against templates | M | Opus | R2 | `docs/helix/01-frame/features/` (new) | after R2 |
+| R10 | Attribution design: catalog, versioned rules, preview, unassigned remainder | I7 | design review | M | Opus | R3, A1 | `docs/helix/02-design/` | after R3, A1 |
+| R11 | Attribution build (FR-13 to FR-18) (was 13) | I7 | FR-16, FR-17 sketches as tests | L | Opus | R10, R5 | new `src/weir/attribution/` | after R10 |
+| R12 | Weekly report by client, project, source and basis, with coverage (FR-18, FR-19) | I7 | report tests | M | Sonnet | R11 | `src/weir/report.py`, `src/weir/cli.py` | after R11 |
+| R13 | Databricks per-resource usage with tags and identity (FR-28, FR-31 to FR-33) (was 14) | I5 | FR-32 sketch | M | Opus | R10 | `src/weir/providers/databricks.py`, slice 7 | after R10 |
+| R14 | FOCUS version accept and reject (FR-34) (was 10) | I4 | FR-34 sketch as a test | S | Sonnet | A3 | `src/weir/focus.py`, `tests/test_focus.py` | after A3 |
+| R15 | Google Cloud gap and earliest date held (FR-42, FR-43) (was 15) | I6 | FR-42 sketch | S | Sonnet | R5 | `src/weir/providers/gcp.py`, store | after R5 |
+| R16 | Weir's own read cost as a cost line (FR-11, FR-38) | I3 | FR-38 sketch | S | Sonnet | R5 | readers, store | after R5 |
+
+After release 1 (P1 and later, not started): anomaly alerts and delivery
+(FR-20, FR-23), commitment burn-down (FR-21), client-scoped report (FR-22),
+reconciliation report (FR-24), cross-layer duplicates beyond the current note
+(FR-17, FR-36), Azure blob download (plan step 5), Google Cloud
+detailed-export fallback (FR-41).
+
+Settled here as technical choices: Q4, because Weir needs only a connection
+string and hosting is the operator's choice under FR-25 (the design documents
+the options); Q5, stock PostgreSQL 15 or later with no extensions; Q6, the
+catalog and rules are a file passed by path at run time and kept in the
+operator's own repository (FR-13, FR-26), format chosen in R10; Q7, alerting
+is P1 in the PRD and so not in release 1.
+
+New owner questions A1 to A3 follow the earlier ones.
+
 ## Owner questions
 
-- Q1. Is the PostgreSQL store a release 1 requirement, or does release 1 ship
+- Q1. Answered 2026-12-25: the store is part of release 1.
+  Is the PostgreSQL store a release 1 requirement, or does release 1 ship
   the current offline file readers and add the store later? Recommendation:
   ship release 1 offline and store-free. Bring in the store with attribution,
   which is the first feature that needs history.
-- Q2. Release 1 sources: the PRD says Azure, Databricks and Anthropic. A later
+- Q2. Answered 2026-12-25: all five built readers. Release 1 sources: the PRD says Azure, Databricks and Anthropic. A later
   choice says Azure and Databricks. Google Cloud and OpenAI are already built.
   Recommendation: release 1 covers all five built readers, since they exist
   and are tested, and the release text says so.
@@ -164,3 +206,12 @@ built in the next round; slice 7 is withdrawn.
   path at run time.
 - Q7. Is anomaly alerting in v1, or only reports? Recommendation: reports
   only in v1; alerting is P1.
+- A1. Release 1 holds the store and the five readers. Does it also hold the
+  rest of the PRD's P0 list: attribution rules and the weekly report by client
+  and project? Recommendation: yes, since the PRD lists them as must-have and
+  the store exists to serve them.
+- A2. Once the store exists, should `weir report` still read export folders
+  directly, or only the store, with folders read by `weir ingest`?
+  Recommendation: only the store, so there is one code path; this changes the
+  documented `weir report --*-dir` flags.
+- A3. Q3 above, on FOCUS versions, is still open.
