@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from weir.providers.databricks import COLUMNS, DatabricksProvider
 
+ROOT = Path(__file__).parent.parent
 _TIME = "2025-07-04T12:00:00.000000Z"
 
 
@@ -222,3 +224,66 @@ def test_adds_note_for_uncovered_days(tmp_path: Path) -> None:
     assert (
         provider.notes[-1] == "Databricks has no saved run covering 1 day(s) in the report window."
     )
+
+
+def documented_query() -> str:
+    """The slice 7 query, read as text with its ``--`` comments removed."""
+    doc = ROOT / "docs/helix/03-slices/slice-07-databricks-usage.md"
+    sql = doc.read_text(encoding="utf-8").split("```sql\n")[1].split("```")[0]
+    return re.sub(r"--[^\n]*", "", sql)
+
+
+def select_items(select_list: str) -> list[str]:
+    """Split a SELECT list at its top-level commas."""
+    items: list[str] = []
+    depth, quote, start = 0, "", 0
+    for i, char in enumerate(select_list):
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"`":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            items.append(select_list[start:i].strip())
+            start = i + 1
+    items.append(select_list[start:].strip())
+    return items
+
+
+def alias(item: str) -> str:
+    found = re.search(r"\bAS\s+`?(\w+)`?$", item, re.IGNORECASE)
+    assert found, item
+    return found.group(1)
+
+
+# Text after one SELECT keyword that crosses no other.
+ONE_SELECT = r"\bSELECT\s+((?:(?!\bSELECT\b).)*?)"
+
+
+def check_query_fits_reader(sql: str) -> None:
+    """Check the query text against the reader; it is never run against Databricks."""
+    finals = re.findall(ONE_SELECT + r"\s+FROM\s+output_rows\b", sql, re.I | re.S)
+    final = select_items(finals[-1])
+    assert tuple(alias(item) for item in final) == COLUMNS
+
+    data = re.search(ONE_SELECT + r"\s+FROM\s+grouped\s+UNION\s+ALL\b", sql, re.I | re.S)
+    marker = re.search(r"\bSELECT\s+'MARKER'\s*,(.*?)\s+WHERE\s+NOT\s+EXISTS\b", sql, re.I | re.S)
+    assert data and marker
+    # The marker row fills every DATA column, with zero counters the reader accepts.
+    marker_items = ["'MARKER'", *select_items(marker.group(1))]
+    assert len(marker_items) == len(select_items(data.group(1)))
+    assert marker_items[-2:] == ["0", "0"]
+
+    # Rows with missing or several prices must reach the reader, which refuses them.
+    clause = r"\b(?:WHERE|HAVING|QUALIFY)\b(.*?)(?=\b(?:GROUP|ORDER|UNION)\b|\)\s*(?:,|SELECT)|;)"
+    for condition in re.findall(clause, sql, re.I | re.S):
+        assert not re.search(r"unpriced|multiple_price|price_matches", condition, re.I), condition
+
+
+def test_documented_query_columns_marker_and_filters_fit_the_reader() -> None:
+    # The query lives only in the slice 7 document; this checks its text, not
+    # what Databricks returns for it.
+    check_query_fits_reader(documented_query())
