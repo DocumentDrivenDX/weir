@@ -15,7 +15,10 @@ def weir_imports(path: Path) -> set[str]:
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             found |= {a.name for a in node.names if a.name.startswith("weir")}
-        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("weir"):
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, f"{path.name}: use absolute weir imports"
+            if not (node.module or "").startswith("weir"):
+                continue
             assert node.module
             if node.module == "weir.providers":
                 found |= {f"weir.providers.{a.name}" for a in node.names}
@@ -32,14 +35,9 @@ def test_connector_list_matches_the_registry() -> None:
 
 
 def test_connectors_import_only_the_model_and_shared_readers() -> None:
+    # The allow-list holds no connector, so no connector imports another.
     for name in CONNECTORS:
         assert weir_imports(PROVIDERS / f"{name}.py") <= ALLOWED, name
-
-
-def test_no_connector_imports_another() -> None:
-    connectors = {f"weir.providers.{c}" for c in CONNECTORS}
-    for name in CONNECTORS:
-        assert not weir_imports(PROVIDERS / f"{name}.py") & connectors, name
 
 
 def test_shared_readers_import_no_connector() -> None:
