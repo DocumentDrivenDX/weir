@@ -114,9 +114,9 @@ from the environment, deployment details stay in the operator's infrastructure
 repository (FR-26). A shared instance or a scale-to-zero service both meet
 FR-25.
 
-**Trade-offs**: Weir stops being standard-library only. `weir sync` needs a
-database; whether `weir report` needs one too depends on owner question A2,
-which is open (TD-001, Report Flow). CI gains
+**Trade-offs**: Weir stops being standard-library only. `weir sync` and
+`weir report` both need a database: the owner decided on 2026-12-25 that
+`weir report` reads only from the store (A2). CI gains
 a Postgres service container, and a contributor who wants to run the store
 tests locally needs a local Postgres. Forward-only migrations mean a bad
 migration is fixed by another migration or by restoring a backup, never by

@@ -73,7 +73,10 @@ Design: [ADR-001 PostgreSQL store](adr/ADR-001-postgresql-store.md) and [TD-001 
 
 1. **Where a path to exports comes from.** Settled: `WEIR_AZURE_FOCUS_DIR`
    or `--azure-dir`; nothing environment-specific is committed.
-2. **FOCUS version to support.** Settled: 1.0 column names required, unknown
-   columns ignored by `read_focus_csv`.
+2. **FOCUS version to support.** Superseded 2026-12-25: accept FOCUS 1.0 and
+   1.2 by name and refuse any other version with a clear error (FR-34),
+   decided by the coordinator on the owner's behalf. Until slice R14 builds
+   it, `read_focus_csv` requires the 1.0 column names and ignores unknown
+   columns.
 3. **erg integration.** Recommend deferring; keep the boundary document as is.
 4. **Python floor.** Weir is 3.11+, erg 3.8+. Recommend leaving as is.

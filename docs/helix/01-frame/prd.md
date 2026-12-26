@@ -14,7 +14,7 @@ kind: product
 Weir is a command-line tool that reads billing data from clouds (Azure, Google Cloud), a data platform (Databricks), AI APIs (Anthropic, OpenAI) and coding-agent ledgers (erg), normalizes it to FOCUS records, and attributes each charge to a user, client and project through operator-owned rules.
 It serves operators of small teams and consultancies. It exists because spend is discovered at invoice time, prepaid commitments hide growth, and attribution takes hand-written queries.
 It runs as a scheduled one-shot job on PostgreSQL with near-zero idle cost. Top measures: charges attributed within a day, 95% of cost with a known owner, reconciliation within 1% of provider totals.
-Release 1 covers the five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI) and the PostgreSQL store; the owner decided both on 2026-12-25. Whether attribution and the weekly report (P0 items 4 and 5) are also in release 1 is open question A1.
+Release 1 covers the five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI) and the PostgreSQL store; the owner decided both on 2026-12-25. Release 1 also includes attribution rules and the weekly report (P0 items 4 and 5), and `weir report` reads only from the store; the owner decided both on 2026-12-25. Alerting comes after release 1.
 This document is a first draft from the sources recorded in the research note. Every number is a hypothesis until the operator confirms it.
 
 ## Problem and Goals
@@ -247,25 +247,25 @@ Current decisions, recorded without making them.
 
 - [x] Which Postgres hosting meets FR-25 (nothing billing while idle): scale-to-zero managed service, a shared instance the operator already runs, or local? — not Weir's to decide: Weir is hosting-agnostic, needs only a connection string from the environment and keeps no always-on process (ADR-001, `docs/helix/02-design/adr/ADR-001-postgresql-store.md`). Where the database runs is the operator's deployment choice.
 - [ ] Which Postgres versions and extensions may Weir require (for example partitioning, `pg_cron`)? — proposed in ADR-001 (`docs/helix/02-design/adr/ADR-001-postgresql-store.md`): stock PostgreSQL 15 or later, with no extensions. Settles when that ADR is accepted.
-- [ ] Which FOCUS release to target (1.2 or 1.3)? — blocks FR-1, check the spec
+- [ ] Which FOCUS release does Weir normalize to (1.2 or 1.3)? — blocks FR-1; a technical choice for slice R14, now that the accepted input versions are decided (below)
 - [ ] How does Weir read erg: its SQLite ledger read-only, an export file, or an API? — blocks the erg connector
 - [ ] Can Anthropic and OpenAI reports attribute by key, project or user without extra mapping? — blocks FR-14 for those sources
 - [x] Can Databricks billing be exported without a running warehouse? — decided 2026-12-11: no; read with one daily incremental query on an existing smallest warehouse and record its cost (FR-38). An export job inside the operator's Databricks is parked.
 - [ ] Where do the attribution catalog and rules live, and in what format? — blocks FR-13
-- [ ] Where do alerts go in the first version that has alerting (email, Slack webhook, file)? — blocks FR-23; follows the open question on whether alerting is in release 1
+- [ ] Where do alerts go in the first version that has alerting (email, Slack webhook, file)? — blocks FR-23; not needed for release 1, since alerting comes later
 - [ ] Is showback enough, or must a client invoice rest on Weir's numbers? — changes FR-24's bar
 - [ ] The Azure Databricks pages on tagging and serverless usage policies agree with the AWS pages for the points in FR-32, FR-33, FR-37 and FR-40. Does the Azure edition of the system-table cost page, including the precomputed cost table, also agree? — blocks FR-28 to FR-31 being final
 - [ ] The platform's precomputed cost table is in Beta: does it cover what Weir needs, and is it stable enough to depend on? — blocks FR-29
 - [ ] Two Databricks cost-control videos were supplied but their text is not captured. Supply transcripts if requirements should rest on them. — blocks nothing
-- [ ] Is anomaly alerting in scope for release 1, or only reports? — this PRD places alerting in P1; recommendation: second priority, not release 1. Owner to confirm.
+- [x] Is anomaly alerting in scope for release 1, or only reports? — decided 2026-12-25 by the owner: alerting comes later; release 1 reports only.
 - [x] Reconcile this PRD with what is built. The connectors on `main` read saved export files and query results offline, use only the standard library and keep no database; this PRD calls for a PostgreSQL store (FR-25) and Azure exports read from storage (FR-34). Which of FR-1 to FR-43 does the built code already meet, and is the store a release 1 requirement or a later one? — decided 2026-12-25 by the owner: the store is part of release 1. What is built is marked in "Built to date", and the built report contract is FR-44 to FR-51.
 - [x] Release 1 sources: the operator chose Azure and Databricks on 2026-12-11. Does release 1 still include Anthropic, as the P0 list and the three-source success criterion assume? — decided 2026-12-25 by the owner: release 1 covers all five built readers (Azure, Google Cloud, Databricks, Anthropic, OpenAI).
 - [ ] Do the operator's Databricks workspaces share one metastore, so that one query per metastore covers all of them (FR-38)? — blocks the Databricks read design
 - [ ] How much of the Azure bill for classic compute (VMs, disks, network) can be tied to a Databricks workspace or job through Azure tags and managed resource groups? — blocks FR-36 for classic compute
 - [ ] Which Azure export scope should Weir read: one per billing account, or one per subscription? — blocks FR-10 for Azure
-- [ ] Which FOCUS version does each source produce, and what is the lowest common version Weir normalizes to? — blocks FR-1
-- [ ] A1. Is attribution (FR-13 to FR-18, P0 item 4) part of release 1, now that the store is? Recommendation: yes, as P0 already lists it; the store gives it the history it needs. — blocks the release 1 scope, ask the owner
-- [ ] A2. Once the store exists, does `weir report` read only the store, or does it still read source folders directly? Recommendation: only the store, so there is one code path; the readers load the store. — blocks the store design
+- [x] Which FOCUS versions does Weir accept? — decided 2026-12-25 by the coordinator on the owner's behalf, the owner having no view: accept FOCUS 1.0 and 1.2 by name and refuse any other version with a clear error (FR-34). This replaces the plan's earlier "1.0 column names required".
+- [x] A1. Is attribution (FR-13 to FR-18, P0 item 4) and the weekly report (P0 item 5) part of release 1? — decided 2026-12-25 by the owner: yes, include them.
+- [x] A2. Once the store exists, does `weir report` read only the store? — decided 2026-12-25 by the owner: yes, store only. Export folders are loaded with `weir sync`; `weir report` loses its folder flags when it moves to the store (slice R6).
 
 ## Built to date
 
