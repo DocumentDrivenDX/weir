@@ -73,6 +73,51 @@ def test_rejects_bad_input(csv_text: str, expected: str) -> None:
         _read(csv_text)
 
 
+_HEADER = (
+    "ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
+    "BilledCost,EffectiveCost,BillingCurrency\n"
+)
+
+
+def _cost_row(billed: str, effective: str = "1.00") -> str:
+    return f"Microsoft,VMs,2025-07-01T00:00:00Z,2025-07-02T00:00:00Z,{billed},{effective},USD\n"
+
+
+@pytest.mark.parametrize(
+    "cost",
+    ["1E+200", "1E+20", "100000000000000000000", "-1E+20", "1E-41", "0." + "0" * 40 + "1"],
+)
+def test_refuses_costs_beyond_the_shared_bound(cost: str) -> None:
+    # The bound every reader shares: at most 20 whole digits and 40 places, so
+    # sums at precision 100 stay exact.
+    with pytest.raises(ValueError, match=r"^line 2: BilledCost is out of range$"):
+        _read(_HEADER + _cost_row(cost))
+    with pytest.raises(ValueError, match=r"^line 2: EffectiveCost is out of range$"):
+        _read(_HEADER + _cost_row("1.00", cost))
+
+
+@pytest.mark.parametrize(
+    ("billed", "effective", "message"),
+    [
+        ("oops", "1.00", "line 2: BilledCost is not a number"),
+        ("1.00", "NaN", "line 2: EffectiveCost is not a finite number"),
+        ("9" * 10_000, "1.00", "line 2: BilledCost is out of range"),
+    ],
+)
+def test_cost_errors_name_the_column_not_the_cell(
+    billed: str, effective: str, message: str
+) -> None:
+    with pytest.raises(ValueError) as raised:
+        _read(_HEADER + _cost_row(billed, effective))
+    assert str(raised.value) == message
+
+
+@pytest.mark.parametrize("cost", ["99999999999999999999", "-1E+19", "1E-40", "0E-40"])
+def test_accepts_costs_at_the_edge_of_the_bound(cost: str) -> None:
+    [record] = _read(_HEADER + _cost_row(cost))
+    assert record.billed_cost == Decimal(cost)
+
+
 _NOTED = (
     "ProviderName,ServiceName,ChargePeriodStart,ChargePeriodEnd,"
     "BilledCost,EffectiveCost,BillingCurrency,Note\n"

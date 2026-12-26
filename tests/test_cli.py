@@ -323,20 +323,21 @@ def test_report_csv_format_has_header_empty_account_and_no_totals(
 def test_report_prints_amounts_exactly_at_precision_100(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    # The exact sum needs 51 digits: beyond the default decimal precision of
-    # 28, inside Weir's 100. A float or a rounded sum would lose the tail.
+    # The exact sum needs 60 digits, the most two bounded amounts can need:
+    # beyond the default decimal precision of 28, inside Weir's 100. A float or
+    # a rounded sum would lose the tail.
     write_export(
         tmp_path,
         "export.csv",
-        july_row("sub-a", "123456789012345678901234567890.123456789", "0"),
-        july_row("sub-a", "1E-21", "0"),
+        july_row("sub-a", "12345678901234567890.123456789", "0"),
+        july_row("sub-a", "1E-40", "0"),
     )
     assert (
         main(["report", "--from", "2025-07-01", "--to", "2025-08-01", "--azure-dir", str(tmp_path)])
         == 0
     )
     out = capsys.readouterr().out
-    assert "123456789012345678901234567890.123456789000000000001" in out
+    assert "12345678901234567890.1234567890000000000000000000000000000001" in out
     assert "E-" not in out  # never scientific notation
 
 

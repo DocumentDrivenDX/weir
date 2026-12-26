@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from typing import TextIO, cast
 
 from weir.model import CostRecord
+from weir.providers.exports import decimal_amount
 
 REQUIRED_COLUMNS = (
     "ProviderName",
@@ -81,8 +82,8 @@ def _record_from_row(row: dict[str, str | None], line_num: int) -> CostRecord:
             service_name=_text(row, "ServiceName"),
             charge_period_start=_timestamp(_text(row, "ChargePeriodStart")),
             charge_period_end=_timestamp(_text(row, "ChargePeriodEnd")),
-            billed_cost=_decimal(_text(row, "BilledCost")),
-            effective_cost=_decimal(_text(row, "EffectiveCost")),
+            billed_cost=_decimal(_text(row, "BilledCost"), "BilledCost"),
+            effective_cost=_decimal(_text(row, "EffectiveCost"), "EffectiveCost"),
             billing_currency=_text(row, "BillingCurrency"),
             sub_account_id=_nullable(_text(row, "SubAccountId")),
             resource_id=_nullable(_text(row, "ResourceId")),
@@ -112,14 +113,15 @@ def _timestamp(value: str) -> datetime:
     return parsed
 
 
-def _decimal(value: str) -> Decimal:
+def _decimal(value: str, column: str) -> Decimal:
+    """Read a cost; errors name the column, never the cell, which has no length limit."""
     try:
         parsed = Decimal(value)
     except InvalidOperation as exc:
-        raise ValueError(f"cost {value!r} is not a number") from exc
+        raise ValueError(f"{column} is not a number") from exc
     if not parsed.is_finite():
-        raise ValueError(f"cost {value!r} is not a finite number")
-    return parsed
+        raise ValueError(f"{column} is not a finite number")
+    return decimal_amount(parsed, column)
 
 
 def _tags(value: str | None) -> dict[str, str]:
