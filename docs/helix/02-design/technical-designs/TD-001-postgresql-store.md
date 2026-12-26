@@ -28,8 +28,9 @@ link to this design rather than the reverse.
 Release 1 needs this design and nothing more. The following are **out of
 scope**:
 
-- Attribution tables (catalog, rules, allocations, FR-13 to FR-18), which
-  are slice R10.
+- Attribution tables (catalog, rules, allocations, FR-13 to FR-18). The
+  owner put attribution in release 1 on 2026-12-25 (A1); its design is
+  slice R10.
 - Incremental fetch with backoff (FR-8), reconciliation (FR-24), currency
   conversion (FR-4), identity evidence (FR-5).
 - Reporting Weir's own costs, its database and its provider-side reads
@@ -39,13 +40,13 @@ scope**:
 
 **Strategy**: The readers stay as they are. A new `weir sync` command runs
 them and writes what they yield into PostgreSQL as immutable revisions. Each
-revision covers one source and one charge day. `weir report` can then total the
-current revisions; whether it reads only the store is owner question A2.
+revision covers one source and one charge day. `weir report` then totals the
+current revisions and reads nothing else (owner decision A2, 2026-12-25).
 
 The command is `weir sync`, the name the vision uses. The vision's `weir sync`
 also applies attribution and writes a report. In release 1 it reads the
 sources, writes the store and prints a run summary; attribution joins it with
-R11 if the owner puts attribution in release 1 (A1), and the report stays
+R11, since the owner put attribution in release 1 (A1), and the report stays
 `weir report`.
 
 **Key decisions**:
@@ -108,9 +109,8 @@ slower than `GROUP BY` in SQL, but it keeps a single aggregation path.
   - `weir sync --from --to` is added. It takes the folder flags and
     environment variables that `report` uses today, plus `--scope` (default
     `default`) **(assumption)**.
-  - `weir report` reads the store (R6). With the recommended answer to owner
-    question A2 it loses its folder flags; with the other answer it keeps
-    them as a second mode (see Report Flow).
+  - `weir report` reads only the store and loses its folder flags (R6,
+    owner decision A2).
   - The folder checks move to `sync` unchanged: the same folder given for
     two sources, and one provider found in two folders.
 - **Files**: `src/weir/cli.py`, `README.md`. The exact command surface is
@@ -352,16 +352,9 @@ R5 adds this behaviour to the PRD as a new requirement.
    `provisional` column. A row is provisional when any revision behind it has
    `provisional_until` later than now.
 
-**Owner question A2 is open.** This design follows the recommendation that
-`weir report` reads only the store and folders go through `weir sync`, so
-there is one code path. If the owner chooses instead to let `weir report` keep
-reading folders directly, R6 keeps today's folder path as a second mode. In
-that mode, it cannot show revisions, provisional marks or gaps, so FR-7,
-FR-9 and FR-12 hold only on the store path. The cross-source provider check
-must then either refuse a report that mixes folders and the store or span
-both. Every report test runs twice, once for each mode. `psycopg` could then
-become an optional extra, so that folder-only users keep a standard-library
-install. Nothing in the schema or ingest changes.
+**Owner decision A2 (2026-12-25): store only.** `weir report` reads only the
+store, and folders go through `weir sync`, so there is one code path. The
+folder mode considered as the other option is not built.
 
 ## Security
 
@@ -411,9 +404,8 @@ install. Nothing in the schema or ingest changes.
 ## Migration and Rollback
 
 - **Backward compatibility**: R4 and R5 add commands but change nothing.
-  With the recommended answer to A2, R6 is the breaking step for
-  `weir report` users, who must run `weir sync` first. With the other answer,
-  nothing breaks.
+  R6 is the breaking step for `weir report` users, who must run
+  `weir sync` first (A2).
   README and the release notes say so.
 - **Data migration**: none from files. The first `weir sync` over the
   operator's existing folders loads their history.
@@ -431,7 +423,7 @@ Each slice is one small draft pull request on `main`, in this order.
 |---|---|---|
 | R4 foundation | `psycopg` dependency, `weir.store` connect and migrate, `0001_foundation`, `weir db migrate`, CI Postgres service, `conftest.py` skip and fail rule, boundary rule | `test_migrate_empty_database`, `test_migrate_twice_is_a_no_op`, `test_refuses_edited_migration`, `test_refuses_newer_schema`, `test_store_tests_fail_in_ci_without_database` |
 | R5 ingest | `weir sync`, staging, revisions, provider ownership, run summary; `report` still reads folders; needs R17 | `test_fr10_two_scopes_of_one_connector_both_load`, `test_fr10_overlapping_scopes_are_refused`, `test_fr7_same_export_ingested_twice` (a 3-line fixture: totals equal a single pass, no second revision), `test_fr7_restatement_is_a_recorded_revision`, `test_fr12_run_reports_periods_rows_and_gaps`, `test_refused_source_keeps_nothing`, replay and order property tests |
-| R6 report from the store | `weir report` reads the store; reads only the store if A2 takes the recommended option, or keeps folders as a second mode otherwise; notes derived from data | `test_fr7_report_unchanged_after_reingest`, a conservation property test (store totals equal folder totals for every fixture already in `tests/data`) |
+| R6 report from the store | `weir report` reads only the store (A2) and loses its folder flags; notes derived from data | `test_fr7_report_unchanged_after_reingest`, a conservation property test (store totals equal folder totals for every fixture already in `tests/data`) |
 | R7 basis and provenance | `CostRecord.provenance`, four bases, `0002_provenance`, unknown left out of totals and counted | `test_fr3_line_with_no_price` (shown unknown, excluded from totals, counted), `test_fr2_bases_never_summed_together` |
 | R8 provisional periods | `0003_provisional`, a per-connector revision window applied at ingest, `provisional` column in the report | `test_fr9_latest_day_incomplete` (a day still inside the window is marked provisional) |
 
@@ -453,4 +445,3 @@ the one before. R7 also closes alignment slice 11.
 | A reader's empty day hides a real restatement to zero | L | M | Recorded as an empty day in the run and shown as a gap in the report; fixed once readers report coverage |
 | The scale-to-zero wake time exceeds the connect timeout | M | L | A generous `connect_timeout` in the URL; documented in README |
 | The R7 backfill does not match what the readers emit | L | L | A one-time recorded revision per day, which is still correct; a test pins the backfill |
-| Owner chooses the other A2 option | M | M | The paragraph above; schema and ingest do not change |
