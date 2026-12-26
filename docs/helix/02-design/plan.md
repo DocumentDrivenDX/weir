@@ -60,6 +60,10 @@ documentation as remembered; verify before use.)**
 9. Databricks connector from saved query results (R9) — built; reads the
    `system.billing.usage` / `system.billing.list_prices` query as local CSV.
 
+## Store (release 1)
+
+Design: [ADR-001 PostgreSQL store](adr/ADR-001-postgresql-store.md) and [TD-001 store technical design](technical-designs/TD-001-postgresql-store.md).
+
 ## Housekeeping found
 
 - Done: `AGENTS.md` is a symbolic link to `CLAUDE.md`, so the instructions
