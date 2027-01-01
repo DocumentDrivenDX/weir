@@ -17,6 +17,8 @@ from weir.model import CostRecord
 from weir.providers import anthropic, azure, databricks, gcp, openai, registry
 from weir.providers.cost_reports import CostReportProvider
 from weir.report import CostTotal, totals
+from weir.store.connect import StoreError, connect
+from weir.store.migrate import migrate
 
 
 def _cmd_providers(_args: argparse.Namespace) -> int:
@@ -24,6 +26,20 @@ def _cmd_providers(_args: argparse.Namespace) -> int:
     width = max(len(name) for name in providers)
     for name, provider in sorted(providers.items()):
         print(f"{name:<{width}}  {provider.source}")
+    return 0
+
+
+def _cmd_db_migrate(_args: argparse.Namespace) -> int:
+    try:
+        with connect() as conn:
+            applied = migrate(conn)
+    except StoreError as exc:
+        print(f"weir: {exc}", file=sys.stderr)
+        return 1
+    for migration in applied:
+        print(f"applied {migration.label}")
+    if not applied:
+        print("the store is up to date")
     return 0
 
 
@@ -348,6 +364,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     report.set_defaults(func=_cmd_report, parser=report)
+
+    db = sub.add_parser("db", help="manage the store named by WEIR_DATABASE_URL")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    db_migrate = db_sub.add_parser("migrate", help="apply the store's pending schema migrations")
+    db_migrate.set_defaults(func=_cmd_db_migrate)
 
     return parser
 

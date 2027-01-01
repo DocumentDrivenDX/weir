@@ -25,8 +25,26 @@ readers are implemented.
 `weir providers` prints this list, `weir --version` prints the installed
 version, and `python -m weir` runs the same command line as `weir`. Each
 reader takes a local folder: `WEIR_AZURE_FOCUS_DIR`, `WEIR_GCP_FOCUS_DIR`, `WEIR_ANTHROPIC_COST_DIR` and
-`WEIR_OPENAI_COST_DIR`, and `WEIR_DATABRICKS_USAGE_DIR`. Weir makes no network
-call and takes no key.
+`WEIR_OPENAI_COST_DIR`, and `WEIR_DATABRICKS_USAGE_DIR`. The readers make no
+network call and take no key.
+
+## Store
+
+Weir is gaining a PostgreSQL store for its cost history
+([ADR-001](docs/helix/02-design/adr/ADR-001-postgresql-store.md)). It reads
+the connection string from `WEIR_DATABASE_URL` each time a command runs and
+never prints it. Weir owns the schema `weir` in that database and changes it
+only when told to:
+
+```sh
+WEIR_DATABASE_URL=postgresql://... uv run weir db migrate
+```
+
+`weir db migrate` applies the pending migrations in one transaction, prints
+each one it applied, or `the store is up to date`, and exits 0. It exits 1
+when the URL is missing, the database cannot be reached, a migration already
+applied has changed, or the database is newer than this Weir. Loading costs
+into the store and reporting from it come in later slices.
 
 ## Report
 
@@ -292,6 +310,11 @@ uv sync
 uv run weir providers
 make check   # ruff, pyright (strict), pytest
 ```
+
+The store tests need a PostgreSQL server they may create and drop databases
+on. Set `WEIR_TEST_DATABASE_URL` to it, for example a local server:
+`WEIR_TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres make check`.
+Without it the store tests are skipped locally; in CI they fail instead.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Product direction and plan are in
 [docs/helix](docs/helix/00-discover/product-vision.md).
